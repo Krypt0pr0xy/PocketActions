@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import '../services/database.dart';
 import '../services/monitor.dart';
-import '../services/scraper.dart';
 import '../services/settings.dart';
 import '../shops.dart';
 import 'product_screen.dart';
