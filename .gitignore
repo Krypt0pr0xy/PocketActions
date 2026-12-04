@@ -7,3 +7,4 @@ build/
 *.iml
 .venv/
 pubspec.lock.bak
+PocketActions.apk
