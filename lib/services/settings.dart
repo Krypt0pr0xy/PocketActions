@@ -35,4 +35,13 @@ class AppSettings {
   /// Benachrichtigen ab einer Preissenkung von X Prozent.
   int get notifyDropPercent => _prefs.getInt(_kDropPercent) ?? 3;
   Future<void> setNotifyDropPercent(int v) => _prefs.setInt(_kDropPercent, v);
+
+  static const _kThemeStyle = 'theme_style';
+  static const _kThemeMode = 'theme_mode';
+
+  String? get themeStyle => _prefs.getString(_kThemeStyle);
+  Future<void> setThemeStyle(String v) => _prefs.setString(_kThemeStyle, v);
+
+  String? get themeMode => _prefs.getString(_kThemeMode);
+  Future<void> setThemeMode(String v) => _prefs.setString(_kThemeMode, v);
 }

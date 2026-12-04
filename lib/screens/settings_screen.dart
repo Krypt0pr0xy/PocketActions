@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme.dart';
+
 import '../services/background.dart';
 import '../services/database.dart';
 import '../services/demo_data.dart';
@@ -68,7 +70,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: Text('Darstellung', style: t.titleSmall),
+          ),
+          ListenableBuilder(
+            listenable: ThemeController.instance,
+            builder: (context, _) {
+              final tc = ThemeController.instance;
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Wrap(spacing: 8, runSpacing: 4, children: [
+                    for (final st in AppStyle.values)
+                      ChoiceChip(
+                        label: Text(st.label),
+                        selected: tc.style == st,
+                        onSelected: (_) => tc.setStyle(st),
+                      ),
+                  ]),
+                  const SizedBox(height: 4),
+                  Wrap(spacing: 8, runSpacing: 4, children: [
+                    for (final m in themeModeLabels.entries)
+                      ChoiceChip(
+                        label: Text(m.value),
+                        selected: tc.mode == m.key,
+                        onSelected: (_) => tc.setMode(m.key),
+                      ),
+                  ]),
+                ]),
+              );
+            },
+          ),
+          const Divider(height: 32),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
             child: Text('Distributoren', style: t.titleSmall),
           ),
           const Padding(

@@ -11,6 +11,7 @@ import 'screens/settings_screen.dart';
 import 'services/background.dart';
 import 'services/monitor.dart';
 import 'services/notifications.dart';
+import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,6 +31,7 @@ Future<void> main() async {
       debugPrint('Hintergrundprüfung nicht verfügbar: $e');
     }
   }
+  await ThemeController.instance.load();
   runApp(const PocketActionsApp());
 }
 
@@ -38,21 +40,17 @@ class PocketActionsApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const seed = Color(0xFFE4002B);
-    return MaterialApp(
-      title: 'PocketActions',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorSchemeSeed: seed,
-        useMaterial3: true,
-        brightness: Brightness.light,
+    final tc = ThemeController.instance;
+    return ListenableBuilder(
+      listenable: tc,
+      builder: (context, _) => MaterialApp(
+        title: 'PocketActions',
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(tc.style, Brightness.light),
+        darkTheme: buildTheme(tc.style, Brightness.dark),
+        themeMode: tc.mode,
+        home: const HomeShell(),
       ),
-      darkTheme: ThemeData(
-        colorSchemeSeed: seed,
-        useMaterial3: true,
-        brightness: Brightness.dark,
-      ),
-      home: const HomeShell(),
     );
   }
 }

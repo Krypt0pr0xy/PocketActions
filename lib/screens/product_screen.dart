@@ -8,6 +8,7 @@ import '../models.dart';
 import '../services/database.dart';
 import '../services/monitor.dart';
 import '../shops.dart';
+import '../theme.dart';
 import 'widgets.dart';
 
 class ProductScreen extends StatefulWidget {
@@ -247,7 +248,7 @@ class _ProductScreenState extends State<ProductScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(StyleSpec.of(context).radius.clamp(0, 12).toDouble()),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(label, style: Theme.of(context).textTheme.labelSmall),
@@ -451,7 +452,7 @@ class _ProductScreenState extends State<ProductScreen> {
       margin: const EdgeInsets.symmetric(vertical: 4),
       shape: isBest
           ? RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(StyleSpec.of(context).radius),
               side: BorderSide(color: Theme.of(context).colorScheme.primary, width: 1.5))
           : null,
       child: ListTile(
