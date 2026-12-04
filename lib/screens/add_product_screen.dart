@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../models.dart';
 import '../services/monitor.dart';
@@ -29,6 +30,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
   List<_ShopResult> _results = [];
   bool _busy = false;
   String? _status;
+  String _lastQuery = '';
 
   @override
   void dispose() {
@@ -41,6 +43,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
     final q = _searchCtrl.text.trim();
     if (q.isEmpty) return;
     FocusScope.of(context).unfocus();
+    _lastQuery = q;
     final settings = await AppSettings.load();
     final shops = allShops.where((s) => settings.enabledShops.contains(s.id)).toList();
     setState(() => _results = shops.map(_ShopResult.new).toList());
@@ -165,6 +168,14 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                 child: Text(r.error!,
                                     style: Theme.of(context).textTheme.bodySmall,
                                     overflow: TextOverflow.ellipsis),
+                              ),
+                            if (r.error != null && r.error != 'Keine Treffer')
+                              TextButton.icon(
+                                icon: const Icon(Icons.open_in_new, size: 16),
+                                label: const Text('Im Browser'),
+                                onPressed: () => launchUrl(
+                                    Uri.parse(r.shop.searchUrl(_lastQuery)),
+                                    mode: LaunchMode.externalApplication),
                               ),
                           ]),
                         ),

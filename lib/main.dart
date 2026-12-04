@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'screens/basket_screen.dart';
 import 'screens/deals_screen.dart';
@@ -14,7 +15,14 @@ import 'services/notifications.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('de_CH');
-  await Notifier.instance.init();
+  if (Platform.isLinux || Platform.isWindows) {
+    // Desktop (Entwicklung/Tests): SQLite über FFI
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  }
+  try {
+    await Notifier.instance.init();
+  } catch (_) {}
   if (Platform.isAndroid || Platform.isIOS) {
     try {
       await BackgroundScheduler.init();

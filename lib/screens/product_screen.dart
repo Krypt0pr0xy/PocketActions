@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -104,11 +106,13 @@ class _ProductScreenState extends State<ProductScreen> {
         title: const Text('Wunschpreis & Menge'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(
+            autofocus: true,
             controller: ctrl,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: const InputDecoration(
                 labelText: 'Wunschpreis (CHF)',
-                helperText: 'Benachrichtigung, sobald ein Shop darunter liegt'),
+                helperText: 'Meldung, sobald ein Shop darunter liegt',
+                helperMaxLines: 2),
           ),
           TextField(
             controller: qtyCtrl,
@@ -302,20 +306,24 @@ class _ProductScreenState extends State<ProductScreen> {
         isStepLineChart: true,
         color: seriesColor(id, dark: dark),
         barWidth: 2,
-        dotData: const FlDotData(show: false),
+        dotData: FlDotData(show: pts.length <= 2),
       ));
     }
-    final prices = hist.map((h) => h.price);
+    final target = _product?.targetPrice;
+    final prices = [...hist.map((h) => h.price), if (target != null) target];
     var minY = prices.reduce((a, b) => a < b ? a : b);
     var maxY = prices.reduce((a, b) => a > b ? a : b);
-    final pad = ((maxY - minY) * 0.12).clamp(1.0, double.infinity).toDouble();
-    minY = (minY - pad).clamp(0, double.infinity).toDouble();
-    maxY = maxY + pad;
+    final pad = [(maxY - minY) * 0.12, maxY * 0.05, 1.0].reduce((a, b) => a > b ? a : b);
+    final yInterval = _niceStep((maxY - minY + 2 * pad) / 3);
+    minY = ((minY - pad) / yInterval).floorToDouble() * yInterval;
+    if (minY < 0) minY = 0;
+    maxY = ((maxY + pad) / yInterval).ceilToDouble() * yInterval;
     final maxX = now.millisecondsSinceEpoch.toDouble();
     var minX = hist.map((h) => h.time.millisecondsSinceEpoch).reduce((a, b) => a < b ? a : b).toDouble();
     if (maxX - minX < 3600000) minX = maxX - 86400000; // mind. 1 Tag anzeigen
     final spanDays = (maxX - minX) / 86400000;
-    final dateFmt = DateFormat(spanDays > 200 ? 'MMM yy' : 'd.M.', 'de_CH');
+    final dateFmt = DateFormat(
+        spanDays > 200 ? 'MMM yy' : (spanDays < 2.5 ? 'HH:mm' : 'd.M.'), 'de_CH');
     final axisStyle = TextStyle(fontSize: 10, color: scheme.onSurfaceVariant);
     final xInterval = ((maxX - minX) / 4).clamp(3600000.0, double.infinity).toDouble();
 
@@ -326,9 +334,25 @@ class _ProductScreenState extends State<ProductScreen> {
         minY: minY,
         maxY: maxY,
         lineBarsData: bars,
+        extraLinesData: ExtraLinesData(horizontalLines: [
+          if (target != null)
+            HorizontalLine(
+              y: target,
+              color: scheme.primary,
+              strokeWidth: 1.5,
+              dashArray: [6, 4],
+              label: HorizontalLineLabel(
+                show: true,
+                alignment: Alignment.topLeft,
+                style: TextStyle(fontSize: 10, color: scheme.primary),
+                labelResolver: (_) => 'Wunschpreis',
+              ),
+            ),
+        ]),
         borderData: FlBorderData(show: false),
         gridData: FlGridData(
           drawVerticalLine: false,
+          horizontalInterval: yInterval,
           getDrawingHorizontalLine: (_) =>
               FlLine(color: scheme.outlineVariant.withValues(alpha: 0.5), strokeWidth: 1),
         ),
@@ -339,9 +363,10 @@ class _ProductScreenState extends State<ProductScreen> {
             sideTitles: SideTitles(
               showTitles: true,
               reservedSize: 48,
+              interval: yInterval,
               getTitlesWidget: (v, meta) {
                 if (v == meta.min || v == meta.max) return const SizedBox.shrink();
-                return Text(v.toStringAsFixed(v >= 100 ? 0 : 2), style: axisStyle);
+                return Text(v.toStringAsFixed(yInterval >= 1 ? 0 : 2), style: axisStyle);
               },
             ),
           ),
@@ -474,4 +499,14 @@ class _ProductScreenState extends State<ProductScreen> {
       ),
     );
   }
+}
+
+/// "Schöne" Achsenschritte: 1, 2, 5 × 10^n.
+double _niceStep(double raw) {
+  if (raw <= 0) return 1;
+  final exp = (math.log(raw) / math.ln10).floorToDouble();
+  final base = math.pow(10, exp).toDouble();
+  final f = raw / base;
+  final nice = f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10;
+  return nice * base;
 }

@@ -36,9 +36,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
       ),
     );
-    if (ok == true) {
-      await action();
+    if (ok == true && mounted) {
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const PopScope(
+          canPop: false,
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      );
+      try {
+        await action();
+      } finally {
+        if (mounted) Navigator.of(context).pop();
+      }
       widget.onDataChanged();
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Erledigt')));
+      }
     }
   }
 

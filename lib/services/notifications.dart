@@ -17,6 +17,7 @@ class Notifier {
         requestBadgePermission: false,
         requestSoundPermission: false,
       ),
+      linux: LinuxInitializationSettings(defaultActionName: 'Öffnen'),
     );
     await _plugin.initialize(settings: settings);
     _ready = true;

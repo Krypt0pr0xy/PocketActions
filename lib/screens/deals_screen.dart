@@ -154,20 +154,17 @@ class _DealsScreenState extends State<DealsScreen> {
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: Text('Aktionen der Shops', style: t.titleMedium),
             ),
-            SizedBox(
-              height: 48,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 4,
                 children: [
                   for (final s in _shops)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: ChoiceChip(
-                        label: Text(s.name),
-                        selected: s.id == _shopId,
-                        onSelected: (_) => _selectShop(s.id),
-                      ),
+                    ChoiceChip(
+                      label: Text(s.name),
+                      selected: s.id == _shopId,
+                      onSelected: (_) => _selectShop(s.id),
                     ),
                 ],
               ),

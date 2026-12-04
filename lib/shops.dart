@@ -83,7 +83,7 @@ final List<Shop> allShops = [
     color: const Color(0xFFDF0000),
     hosts: const ['www.mediamarkt.ch', 'mediamarkt.ch'],
     searchUrl: (q) => 'https://www.mediamarkt.ch/de/search.html?query=${_q(q)}',
-    dealsUrl: 'https://www.mediamarkt.ch/de/campaign/angebote',
+    dealsUrl: 'https://www.mediamarkt.ch/de/promo-list/show_all?query=show_all',
     productLink: RegExp(r'^/(de|fr|it)/product/_[^?#]+\.html$'),
   ),
 ];
