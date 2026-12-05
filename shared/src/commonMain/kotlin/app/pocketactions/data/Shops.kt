@@ -27,7 +27,7 @@ class Shop(
 }
 
 enum class ShopKind(val label: String) {
-    ELEKTRONIK("Elektronik & Haushalt"), BAUMARKT("Baumarkt & Garten"), WARENHAUS("Warenhaus & Wohnen"), SPORT("Sport"),
+    ELEKTRONIK("Elektronik & Haushalt"), BAUMARKT("Baumarkt & Garten"), WARENHAUS("Warenhaus & Wohnen"), SPORT("Sport"), EIGENE("Eigene Shops"),
 }
 
 /** Welche Shops die Suche und der Preisvergleich zeigen. */
@@ -38,6 +38,9 @@ fun ShopFilter.accepts(s: Shop) = when (this) { ShopFilter.ALL -> true; ShopFilt
 /** Suchbegriff als Pfad-Teil (/search/sony%20wh) statt Query (?q=sony+wh). */
 private fun path(q: String) = q.replace("+", "%20")
 
+/** Eigene Shops: Pfad mit langer Artikelnummer oder /p/, /product/, /produkt/, /artikel/. */
+private val GENERIC_LINK = Regex("""^/.*(\d{5,}|/p/|/products?/|/produkte?/|/artikel/|/item/|/dp/).*$""", RegexOption.IGNORE_CASE)
+
 /** Produkt-Links der Form …/p/<id> (viele Shops auf SAP Commerce). */
 private val P_LINK = Regex("""^(/[a-z0-9\-]+)*/p/[^?#/]+$""")
 
@@ -45,7 +48,39 @@ object Shops {
     /** Shops, die es vor dem Umbau auf mehr Shops gab: neue Shops werden bei bestehenden Einstellungen eingeschaltet. */
     val legacy = setOf("brack", "galaxus", "digitec", "interdiscount", "microspot", "mediamarkt", "fust")
 
-    val all = listOf(
+    /** Vom Benutzer hinzugefügte Shops (Einstellungen), gesetzt beim Laden der Einstellungen. */
+    var custom: List<Shop> = emptyList()
+
+    val all: List<Shop> get() = builtin + custom
+
+    /** Eigener Shop -> Shop: Produkt-Links erkennt ein allgemeines Muster (Artikelnummer oder /p/, /product/ im Pfad). */
+    fun fromCustom(c: CustomShop) = Shop(
+        c.id, c.name, 0xFF546E7A, listOf(c.host, c.host.removePrefix("www."), "www." + c.host.removePrefix("www.")).distinct(),
+        { q -> c.searchUrl?.replace("{q}", q) ?: "https://${c.host}/" },
+        c.dealsUrl ?: "https://${c.host}/",
+        GENERIC_LINK, stores = c.stores, kind = ShopKind.EIGENE, browserSearchOnly = c.searchUrl == null,
+    )
+
+    /** Neuer eigener Shop aus einem beliebigen Link der Website. */
+    fun customFromUrl(url: String, name: String? = null, searchUrl: String? = null, stores: Boolean = false): CustomShop? {
+        val host = Fmt.host(url) ?: return null
+        val base = host.removePrefix("www.").substringBeforeLast('.')
+        val n = name?.trim()?.ifEmpty { null } ?: base.split('.', '-').joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
+        return CustomShop("custom-" + host.removePrefix("www."), n, host, searchUrl?.let(::searchTemplate), null, stores)
+    }
+
+    /**
+     * Such-Link -> Vorlage: Benutzer sucht im Shop nach "pocket" und fügt den Link ein; das Wort wird zu {q}.
+     * Enthält der Link schon {q}, bleibt er so.
+     */
+    fun searchTemplate(link: String): String? {
+        val t = link.trim()
+        if ("{q}" in t) return t
+        val i = t.indexOf("pocket", ignoreCase = true)
+        return if (i < 0) null else t.substring(0, i) + "{q}" + t.substring(i + 6)
+    }
+
+    val builtin = listOf(
         Shop(
             "brack", "Brack", 0xFFE30613, listOf("www.brack.ch", "brack.ch"),
             { "https://www.brack.ch/search?query=$it" },

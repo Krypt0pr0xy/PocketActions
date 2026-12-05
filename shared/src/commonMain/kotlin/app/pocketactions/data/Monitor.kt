@@ -24,8 +24,7 @@ class PriceMonitor(val store: Store, val scraper: Scraper = Scraper(), private v
     /** Fügt einen Artikel anhand eines Shop-Links (oder geteilten Texts) hinzu; liefert die Artikel-ID. */
     suspend fun addFromUrl(raw: String): Long = withContext(ioDispatcher) {
         val url = Fmt.extractUrl(raw) ?: throw ScrapeException("Kein gültiger Link gefunden")
-        val shop = Shops.forUrl(url)
-            ?: throw ScrapeException("Dieser Shop wird (noch) nicht unterstützt. Unterstützt: ${Shops.all.joinToString { it.name }}")
+        val shop = Shops.forUrl(url) ?: throw UnknownShopException(url)
         storeScraped(shop, scraper.scrapeProduct(url))
     }
 
@@ -139,14 +138,51 @@ class PriceMonitor(val store: Store, val scraper: Scraper = Scraper(), private v
         result
     }
 
-    /** Prüft den ganzen Warenkorb (Vordergrund oder Hintergrund). */
+    /** Prüft den ganzen Warenkorb samt beobachteten Kategorien (Vordergrund oder Hintergrund). */
     suspend fun refreshAll(s: Settings): RefreshResult {
         val total = RefreshResult()
         for (p in store.products()) {
             val r = refreshProduct(p, s)
             total.checked += r.checked; total.failed += r.failed; total.drops += r.drops; total.notes += r.notes
         }
+        for (w in store.watches()) {
+            total.checked++
+            val (nw, note) = refreshWatch(w, s)
+            if (nw.error != null && nw.hits.isEmpty()) total.failed++
+            note?.let { total.notes += it }
+        }
         return total
+    }
+
+    /** Treffer einer beobachteten Kategorie/Suche neu laden; neue Treffer -> Meldung. */
+    suspend fun refreshWatch(w: Watch, s: Settings): Pair<Watch, Note?> = withContext(ioDispatcher) {
+        val shops = Shops.all.filter { it.id in s.enabledShops }
+        val errors = ArrayList<String>()
+        val raw: List<SearchHit> = coroutineScope {
+            val jobs = when {
+                w.query != null -> shops.filter { !it.browserSearchOnly }.map { sh -> async { runCatching { scraper.search(sh, w.query, 20) } } }
+                w.url != null -> listOf(async { runCatching { scraper.listing(Shops.forUrl(w.url) ?: throw UnknownShopException(w.url), w.url) } })
+                w.shopId == Watch.ALL_SHOPS -> shops.map { sh -> async { runCatching { scraper.deals(sh) } } }
+                w.shopId != null -> listOfNotNull(Shops.byId(w.shopId)).map { sh -> async { runCatching { scraper.deals(sh) } } }
+                else -> emptyList()
+            }
+            jobs.awaitAll().flatMap { r -> r.getOrElse { e -> errors += (e.message ?: e.toString()); emptyList() } }
+        }
+        val hits = raw.distinctBy { it.url }.filter { Facets.matches(it, w.brand, w.category) && (!w.onlyReduced || it.isOnSale) }
+        val fresh = if (w.lastChecked == null) emptyList() else hits.filter { it.url !in w.seen }
+        val nw = w.copy(
+            hits = if (hits.isEmpty() && errors.isNotEmpty()) w.hits else hits,
+            seen = (w.seen + hits.map { it.url }).toList().takeLast(800).toSet(),
+            newCount = w.newCount + fresh.size,
+            lastChecked = clock(),
+            error = if (hits.isEmpty()) errors.firstOrNull() ?: "Keine Treffer" else null,
+        )
+        store.updateWatch(nw)
+        val note = if (fresh.isEmpty()) null else Note(
+            (1_000_000 + w.id).toInt(), "${fresh.size} neue Treffer: ${w.title}",
+            fresh.take(3).joinToString(" · ") { (it.name ?: "Artikel").take(40) + (it.price?.let { p -> " " + Fmt.chf(p) } ?: "") }, 0,
+        )
+        nw to note
     }
 
     companion object {

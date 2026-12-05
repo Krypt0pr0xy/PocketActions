@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import app.pocketactions.AppState
 import app.pocketactions.data.Shops
 import app.pocketactions.data.ShopKind
+import androidx.compose.material.icons.outlined.AddBusiness
+import androidx.compose.material.icons.outlined.Delete
 import app.pocketactions.data.ThemeMode
 import app.pocketactions.data.ThemeStyle
 
@@ -81,6 +83,7 @@ fun SettingsScreen(a: AppState, bottomBar: @Composable () -> Unit) {
                 Text("Nur ausgewählte Shops werden durchsucht, verglichen und überwacht.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 for (kind in ShopKind.entries) {
                     val group = Shops.all.filter { it.kind == kind }
+                    if (group.isEmpty()) continue
                     val allOn = group.all { it.id in st.enabledShops }
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(kind.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
@@ -104,10 +107,14 @@ fun SettingsScreen(a: AppState, bottomBar: @Composable () -> Unit) {
                                     style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
                                 )
                             }
+                            if (shop.kind == ShopKind.EIGENE) androidx.compose.material3.IconButton(onClick = { a.removeCustomShop(shop.id) }) {
+                                Icon(Icons.Outlined.Delete, "${shop.name} entfernen")
+                            }
                             Switch(checked = on, onCheckedChange = null)
                         }
                     }
                 }
+                CustomShopForm(a)
 
                 Header("Überwachung", Modifier.padding(top = 8.dp))
                 Text("Preise automatisch prüfen", style = MaterialTheme.typography.bodyLarge)
@@ -153,6 +160,46 @@ fun SettingsScreen(a: AppState, bottomBar: @Composable () -> Unit) {
     if (working) AlertDialog(onDismissRequest = {}, confirmButton = {}, text = {
         Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(24.dp)); Spacer(Modifier.size(16.dp)); Text("Bitte warten …") }
     })
+}
+
+/** Eigenen Shop per Link hinzufügen (ohne Dialog: Eingabefelder direkt in der Liste). */
+@Composable
+private fun CustomShopForm(a: AppState) {
+    var open by remember { mutableStateOf(false) }
+    var site by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var search by remember { mutableStateOf("") }
+    var stores by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    if (!open) {
+        TextButton(onClick = { open = true }) {
+            Icon(Icons.Outlined.AddBusiness, null); Spacer(Modifier.size(8.dp)); Text("Eigenen Shop hinzufügen")
+        }
+        return
+    }
+    val cs = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Eigener Shop", style = MaterialTheme.typography.titleSmall)
+        Text(
+            "Tipp: Einfacher geht es, wenn du einen Produkt-Link eines neuen Shops mit PocketActions teilst: Der Shop wird dann automatisch hinzugefügt.",
+            style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+        )
+        androidx.compose.material3.OutlinedTextField(site, { site = it; error = null }, Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("Website") }, placeholder = { Text("https://www.shop.ch") })
+        androidx.compose.material3.OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Name (optional)") })
+        androidx.compose.material3.OutlinedTextField(search, { search = it; error = null }, Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("Such-Link (optional)") }, placeholder = { Text("https://www.shop.ch/suche?q=pocket") },
+            supportingText = { Text("Im Shop nach \"pocket\" suchen und den Link der Trefferseite einfügen: dann sucht die App auch dort.") })
+        Toggle("Hat Filialen", "Vor Ort kaufen oder abholen möglich", stores) { stores = it }
+        error?.let { Text(it, color = cs.error, style = MaterialTheme.typography.bodySmall) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.Button(onClick = {
+                error = a.addCustomShop(site, name, search, stores)
+                if (error == null) { open = false; site = ""; name = ""; search = ""; stores = false }
+            }) { Text("Hinzufügen") }
+            TextButton(onClick = { open = false; error = null }) { Text("Abbrechen") }
+        }
+    }
 }
 
 @Composable

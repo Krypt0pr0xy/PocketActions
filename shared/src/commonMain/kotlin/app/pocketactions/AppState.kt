@@ -12,6 +12,9 @@ import app.pocketactions.data.PricePoint
 import app.pocketactions.data.Product
 import app.pocketactions.data.SearchHit
 import app.pocketactions.data.Settings
+import app.pocketactions.data.SortMode
+import app.pocketactions.data.Watch
+import app.pocketactions.data.CustomShop
 import app.pocketactions.data.Shop
 import app.pocketactions.data.ShopFilter
 import app.pocketactions.data.accepts
@@ -26,13 +29,14 @@ import kotlinx.coroutines.withContext
 
 enum class Tab(val label: String) { BASKET("Warenkorb"), DEALS("Aktionen"), SETTINGS("Einstellungen") }
 
-enum class Screen { MAIN, PRODUCT, ADD }
+enum class Screen { MAIN, PRODUCT, ADD, WATCH }
 
 /** Zeitraum im Preisverlauf. */
 enum class Range(val label: String, val days: Int?) { WEEK("7T", 7), MONTH("30T", 30), QUARTER("90T", 90), YEAR("1J", 365), ALL("Alle", null) }
 
-class BasketItem(val product: Product, val offers: List<Offer>, val priceWeekAgo: Double?) {
-    val best get() = PriceMonitor.best(offers)
+class BasketItem(val product: Product, val offers: List<Offer>, val priceWeekAgo: Double?, val filter: ShopFilter = ShopFilter.ALL) {
+    /** Bester Preis unter den Shops, die zum Filter (im Laden / online) passen. */
+    val best get() = PriceMonitor.best(offers.filter { o -> Shops.byId(o.shopId)?.let { filter.accepts(it) } ?: true })
 
     /** Veränderung des Bestpreises gegenüber vor 7 Tagen (%). */
     val weekChange: Double?
@@ -68,6 +72,16 @@ class AppState(val store: Store, private val scope: CoroutineScope, val monitor:
     var items by mutableStateOf<List<BasketItem>>(emptyList()); private set
     var loaded by mutableStateOf(false); private set
     var refreshing by mutableStateOf(false); private set
+
+    var watches by mutableStateOf<List<Watch>>(emptyList()); private set
+    var watch by mutableStateOf<Watch?>(null); private set
+    var watchLoading by mutableStateOf(false); private set
+
+    /** Reihenfolge der Treffer in Aktionen, Suche und Kategorien. */
+    var sort by mutableStateOf(SortMode.RECOMMENDED)
+    /** Filter innerhalb einer Treffer-Liste (Aktionen / Kategorie). */
+    var facetBrand by mutableStateOf<String?>(null)
+    var facetCategory by mutableStateOf<String?>(null)
 
     // Artikel
     var detail by mutableStateOf<ProductDetail?>(null); private set
@@ -113,7 +127,7 @@ class AppState(val store: Store, private val scope: CoroutineScope, val monitor:
     fun back() {
         when (screen) {
             Screen.MAIN -> {}
-            else -> { screen = Screen.MAIN; detail = null; reload() }
+            else -> { screen = Screen.MAIN; detail = null; watch = null; reload() }
         }
     }
 
@@ -123,8 +137,8 @@ class AppState(val store: Store, private val scope: CoroutineScope, val monitor:
         loadDetail(id)
     }
 
-    fun openAdd() {
-        results.clear(); query = ""; lastQuery = ""; urlText = ""; addStatus = null; addTab = 0
+    fun openAdd(tab: Int = 0) {
+        results.clear(); query = ""; lastQuery = ""; urlText = ""; addStatus = null; addTab = tab
         screen = Screen.ADD
     }
 
@@ -137,8 +151,9 @@ class AppState(val store: Store, private val scope: CoroutineScope, val monitor:
             val hist = store.history(p.id, since = weekAgo - 3 * DAY)
             val perShop = HashMap<String, Double>()
             for (h in hist) if (h.time < weekAgo) perShop[h.shopId] = h.price
-            BasketItem(p, all.filter { it.productId == p.id }, perShop.values.minOrNull())
+            BasketItem(p, all.filter { it.productId == p.id }, perShop.values.minOrNull(), settings.filter)
         }
+        watches = store.watches()
         loaded = true
     }
 
@@ -224,7 +239,17 @@ class AppState(val store: Store, private val scope: CoroutineScope, val monitor:
 
     fun addUrl() {
         val t = urlText.trim()
-        if (t.isNotEmpty()) runAdd { monitor.addFromUrl(t) }
+        if (t.isNotEmpty()) runAdd { addFromUrlOrNewShop(t) }
+    }
+
+    /** Link eines unbekannten Shops: Shop als eigenen Shop übernehmen und Artikel trotzdem hinzufügen. */
+    private suspend fun addFromUrlOrNewShop(t: String): Long = try {
+        monitor.addFromUrl(t)
+    } catch (e: app.pocketactions.data.UnknownShopException) {
+        val c = Shops.customFromUrl(e.url) ?: throw e
+        addCustomShop(c)
+        say("Neuer Shop \"${c.name}\" hinzugefügt")
+        monitor.addFromUrl(t)
     }
 
     private fun runAdd(add: suspend () -> Long) = scope.launch {
@@ -251,7 +276,7 @@ class AppState(val store: Store, private val scope: CoroutineScope, val monitor:
         tab = Tab.BASKET
         say("Artikel wird hinzugefügt …")
         launchSafe {
-            val id = monitor.addFromUrl(text)
+            val id = addFromUrlOrNewShop(text)
             reload()
             say("Hinzugefügt – suche in anderen Shops …")
             store.product(id)?.let { monitor.discoverOffers(it, settings.enabledShops) }
@@ -263,9 +288,9 @@ class AppState(val store: Store, private val scope: CoroutineScope, val monitor:
     // --- Aktionen ---------------------------------------------------------------
     fun loadDeals() {
         loadBasketDeals()
-        val first = enabledShops.firstOrNull()?.id
-        if (dealShop == null || dealShop !in settings.enabledShops) dealShop = null
-        (dealShop ?: first)?.let { selectDealShop(it) }
+        if (dealShop != Watch.ALL_SHOPS && dealShop !in settings.enabledShops) dealShop = null
+        dealHits.remove(Watch.ALL_SHOPS); dealErrors.remove(Watch.ALL_SHOPS)
+        if (enabledShops.isNotEmpty()) selectDealShop(dealShop ?: Watch.ALL_SHOPS)
     }
 
     fun loadBasketDeals() = launchSafe {
@@ -288,12 +313,17 @@ class AppState(val store: Store, private val scope: CoroutineScope, val monitor:
     }
 
     fun selectDealShop(id: String, force: Boolean = false) = launchSafe {
+        if (dealShop != id) { facetBrand = null; facetCategory = null }
         dealShop = id
         if (force) { dealHits.remove(id); dealErrors.remove(id) }
         if (dealHits.containsKey(id) || (dealErrors.containsKey(id) && !force)) return@launchSafe
         dealsLoading = true
         try {
-            val hits = withContext(ioDispatcher) { monitor.scraper.deals(Shops.byId(id)!!) }
+            val hits = if (id == Watch.ALL_SHOPS) {
+                // alle aktivierten Shops parallel; gesperrte Shops fallen einfach weg
+                enabledShops.map { sh -> scope.async(ioDispatcher) { runCatching { monitor.scraper.deals(sh) }.getOrDefault(emptyList()).also { dealHits[sh.id] = it } } }
+                    .awaitAll().flatten()
+            } else withContext(ioDispatcher) { monitor.scraper.deals(Shops.byId(id)!!) }
             dealHits[id] = hits
             if (hits.isEmpty()) dealErrors[id] = "Keine Aktionen erkannt."
         } catch (e: Exception) {
@@ -315,11 +345,83 @@ class AppState(val store: Store, private val scope: CoroutineScope, val monitor:
         }
     }
 
+    // --- Beobachtete Kategorien -------------------------------------------------
+    /** Neue beobachtete Kategorie/Suche; lädt sofort die Treffer. */
+    fun addWatch(w: Watch) = launchSafe {
+        val id = store.insertWatch(w.copy(createdAt = nowMillis()))
+        say("\"${w.title}\" wird beobachtet")
+        screen = Screen.MAIN; tab = Tab.BASKET
+        reload()
+        store.watch(id)?.let { monitor.refreshWatch(it, settings) }
+        reload()
+    }
+
+    /** Aktuelle Aktionsliste (Shop + Marke/Kategorie) als Kategorie beobachten. */
+    fun watchCurrentDeals() {
+        val shop = dealShop ?: return
+        val title = listOfNotNull(facetBrand, facetCategory).joinToString(" · ").ifEmpty { "Aktionen" } +
+            " – " + (if (shop == Watch.ALL_SHOPS) "alle Shops" else Shops.name(shop))
+        addWatch(Watch(0, title, shopId = shop, brand = facetBrand, category = facetCategory, onlyReduced = true))
+    }
+
+    fun openWatch(id: Long) = launchSafe {
+        val w = store.watch(id) ?: return@launchSafe
+        facetBrand = null; facetCategory = null
+        watch = w; screen = Screen.WATCH
+        if (w.newCount > 0) store.updateWatch(w.copy(newCount = 0))
+        if (w.lastChecked == null || nowMillis() - w.lastChecked > 3_600_000L) refreshWatch()
+    }
+
+    fun refreshWatch() = launchSafe {
+        val w = watch ?: return@launchSafe
+        watchLoading = true
+        try {
+            val (nw, _) = monitor.refreshWatch(w, settings)
+            store.updateWatch(nw.copy(newCount = 0))
+            watch = nw.copy(newCount = 0)
+        } finally { watchLoading = false }
+    }
+
+    fun setWatchReduced(on: Boolean) = launchSafe {
+        val w = watch ?: return@launchSafe
+        watch = w.copy(onlyReduced = on).also { store.updateWatch(it) }
+        refreshWatch()
+    }
+
+    fun deleteWatch() = launchSafe {
+        val w = watch ?: return@launchSafe
+        store.deleteWatch(w.id)
+        back()
+    }
+
+    // --- Eigene Shops -----------------------------------------------------------
+    fun addCustomShop(c: CustomShop) {
+        val list = settings.customShops.filter { it.id != c.id } + c
+        updateSettings(settings.copy(customShops = list, enabledShops = settings.enabledShops + c.id))
+    }
+
+    /** Aus dem Formular in den Einstellungen; liefert eine Fehlermeldung oder null. */
+    fun addCustomShop(site: String, name: String, searchLink: String, stores: Boolean): String? {
+        val url = Fmt.extractUrl(site) ?: Fmt.extractUrl("https://" + site.trim().removePrefix("https://").removePrefix("http://"))
+            ?: return "Bitte einen Link der Website eingeben, z. B. https://www.shop.ch"
+        if (Shops.builtin.any { it.matches(url) }) return "${Shops.forUrl(url)!!.name} ist schon dabei."
+        val tpl = searchLink.trim().ifEmpty { null }?.let { Shops.searchTemplate(it) ?: return "Im Such-Link fehlt das Wort \"pocket\"." }
+        val c = Shops.customFromUrl(url, name, null, stores)?.copy(searchUrl = tpl) ?: return "Ungültiger Link"
+        addCustomShop(c)
+        say("\"${c.name}\" hinzugefügt")
+        return null
+    }
+
+    fun removeCustomShop(id: String) {
+        updateSettings(settings.copy(customShops = settings.customShops.filter { it.id != id }, enabledShops = settings.enabledShops - id))
+    }
+
     // --- Einstellungen ----------------------------------------------------------
     /** Filter „im Laden abholbar / nur online“; eine laufende Suche wird mit dem neuen Filter wiederholt. */
     fun setFilter(f: ShopFilter) {
         if (f == settings.filter) return
         updateSettings(settings.copy(filter = f))
+        reload()
         if (lastQuery.isNotEmpty() && query.trim() == lastQuery) search()
     }
 

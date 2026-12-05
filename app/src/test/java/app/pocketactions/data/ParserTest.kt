@@ -91,7 +91,7 @@ class ParserTest {
     }
 
     @Test fun shopFilter() {
-        assertEquals(23, Shops.all.size)
+        assertEquals(23, Shops.builtin.size)
         assertEquals(Shops.all.size, Shops.all.map { it.id }.toSet().size)
         assertTrue(app.pocketactions.data.ShopFilter.STORE.accepts(Shops.byId("jumbo")!!))
         assertTrue(!app.pocketactions.data.ShopFilter.STORE.accepts(Shops.byId("brack")!!))
@@ -110,6 +110,59 @@ class ParserTest {
         val st = app.pocketactions.data.Store(dir).loadSettings()
         assertTrue("brack" in st.enabledShops && "jumbo" in st.enabledShops && "obi" in st.enabledShops)
         assertTrue("digitec" !in st.enabledShops)   // alter Shop, damals ausgeschaltet
+    }
+
+    @Test fun tilePrices() {
+        assertEquals(listOf(159.95, 219.95), Scraper.pricesInText("-27% 159.95 statt 219.95 Kopfhörer Sony"))
+        assertEquals(listOf(429.95, 449.95), Scraper.pricesInText("-20.– 429.95 statt 449.95 Switch 2"))
+        assertEquals(listOf(1299.0), Scraper.pricesInText("CHF 1'299.– inkl. MwSt, gültig bis 8.12."))
+        assertEquals(emptyList<Double>(), Scraper.pricesInText("Akku 18 V, 2.5 Ah, 30 cm, 4.5 kg"))
+        val hits = Scraper.parseListingPage(page("fust_deals.html"), Shops.byId("fust")!!, 30)
+        val sony = hits.first { "10839426" in it.url }
+        assertEquals(159.95, sony.price!!, 0.001)
+        assertEquals(219.95, sony.regularPrice!!, 0.001)
+        assertEquals(27.0, sony.discountPercent!!, 0.5)
+    }
+
+    @Test fun facets() {
+        assertEquals("Akkuschrauber", app.pocketactions.data.Facets.category("https://www.obi.ch/akkuschrauber/lux-tools-20-v/p/6184683"))
+        assertEquals("Over ear kopfhoerer on ear kopfhoerer", app.pocketactions.data.Facets.category("https://www.fust.ch/tv-audio-gaming/kopfhoerer-headset/over-ear-kopfhoerer-on-ear-kopfhoerer/sony-wh-1000xm4c/p/10839426"))
+        assertNull(app.pocketactions.data.Facets.category("https://www.manor.ch/de/p/10003284464"))
+        assertEquals("Sony", app.pocketactions.data.Facets.brand("SONY WH-1000X M5, Over-ear"))
+        assertEquals("LUX", app.pocketactions.data.Facets.brand("LUX Akkuschrauber Mobile Werkstatt"))
+        assertEquals("Einhell", app.pocketactions.data.Facets.brand("Einhell Akku-Bohrschrauber TE-CD 18/40"))
+        assertNull(app.pocketactions.data.Facets.brand("Set Schraubendreher"))
+        val hits = listOf(
+            app.pocketactions.data.SearchHit("obi", "https://www.obi.ch/akkuschrauber/a/p/1", "Einhell A", price = 50.0, regularPrice = 100.0),
+            app.pocketactions.data.SearchHit("obi", "https://www.obi.ch/akkuschrauber/b/p/2", "Einhell B", price = 20.0),
+            app.pocketactions.data.SearchHit("obi", "https://www.obi.ch/saegen/c/p/3", "Bosch C", price = 80.0, regularPrice = 90.0),
+        )
+        assertEquals(listOf("Einhell" to 2), app.pocketactions.data.Facets.top(hits, { app.pocketactions.data.Facets.brand(it.name) }))
+        assertEquals(listOf("2", "1", "3"), hits.sortedBy(app.pocketactions.data.SortMode.CHEAPEST).map { it.url.takeLast(1) })
+        assertEquals(listOf("1", "3", "2"), hits.sortedBy(app.pocketactions.data.SortMode.DISCOUNT).map { it.url.takeLast(1) })
+        assertTrue(app.pocketactions.data.Facets.matches(hits[0], "einhell", "Akkuschrauber"))
+        assertTrue(!app.pocketactions.data.Facets.matches(hits[2], "Einhell", null))
+    }
+
+    @Test fun customShops() {
+        assertEquals("https://www.shop.ch/suche?q={q}&x=1", Shops.searchTemplate("https://www.shop.ch/suche?q=pocket&x=1"))
+        assertNull(Shops.searchTemplate("https://www.shop.ch/suche?q=test"))
+        val c = Shops.customFromUrl("https://www.velo-mueller.ch/produkte/velo-xy-12345", searchUrl = "https://www.velo-mueller.ch/s/POCKET")!!
+        assertEquals("Velo Mueller", c.name)
+        assertEquals("https://www.velo-mueller.ch/s/{q}", c.searchUrl)
+        val dir = kotlin.io.path.createTempDirectory().toFile()
+        val store = app.pocketactions.data.Store(dir)
+        store.saveSettings(app.pocketactions.data.Settings(customShops = listOf(c), enabledShops = setOf("brack", c.id)))
+        Shops.custom = emptyList()
+        val st = app.pocketactions.data.Store(dir).loadSettings()
+        assertEquals(listOf(c), st.customShops)
+        val shop = Shops.forUrl("https://velo-mueller.ch/produkte/velo-xy-12345")!!
+        assertEquals(c.id, shop.id)
+        assertEquals("https://www.velo-mueller.ch/s/akku+lampe", shop.searchUrl("akku lampe"))
+        assertTrue(shop.productLink.matches("/produkte/velo-xy-12345"))
+        assertTrue(!shop.productLink.matches("/kontakt"))
+        assertTrue(c.id in st.enabledShops && "digitec" !in st.enabledShops)
+        Shops.custom = emptyList()
     }
 
     @Test fun similarity() {

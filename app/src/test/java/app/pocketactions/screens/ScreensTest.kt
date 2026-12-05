@@ -61,6 +61,8 @@ class ScreensTest {
         when {
             "mediamarkt" in url && ("search" in url || "promo-list" in url) -> Http.Response(200, page("mediamarkt_search.html"), "text/html")
             "mediamarkt" in url -> Http.Response(200, page("mediamarkt_product.html"), "text/html")
+            "fust" in url && "promos/aktionen" in url -> Http.Response(200, page("fust_deals.html"), "text/html")
+            "fust" in url && "/p/" in url -> Http.Response(200, page("fust_product.html"), "text/html")
             "brack" in url -> throw java.net.SocketTimeoutException("timed out")
             else -> Http.Response(403, ByteArray(0), null)
         }
@@ -158,6 +160,53 @@ class ScreensTest {
         shot("14-deals")
         a.selectDealShop("galaxus"); idle { a.dealErrors["galaxus"] != null }
         shot("15-deals-blocked")
+
+        // Aktionen mit Rabatt: sortieren, nach Kategorie filtern, als Kategorie beobachten
+        a.selectDealShop("fust"); idle { a.dealHits["fust"] != null }
+        assertTrue(a.dealHits["fust"]!!.count { it.isOnSale } >= 5)
+        shot("16-deals-fust")
+        compose.onNodeWithText("Grösster Rabatt").performClick(); idle()
+        shot("17-deals-discount")
+        val cat = app.pocketactions.data.Facets.top(a.dealHits["fust"]!!, { app.pocketactions.data.Facets.category(it.url) }).first().first
+        a.facetCategory = cat; idle()
+        shot("18-deals-category")
+        compose.onNodeWithText("Beobachten").performClick()
+        idle { a.watches.any { it.hits.isNotEmpty() } }
+        assertEquals(Tab.BASKET, a.tab)
+        val w = a.watches.first()
+        assertEquals(cat, w.category)
+        assertTrue(w.hits.all { app.pocketactions.data.Facets.category(it.url) == cat && it.isOnSale })
+        shot("19-basket-watch")
+        compose.onNodeWithText(w.title).performClick(); idle { a.watch != null && !a.watchLoading }
+        assertEquals(Screen.WATCH, a.screen)
+        shot("20-watch")
+        a.back(); idle()
+        a.sort = app.pocketactions.data.SortMode.RECOMMENDED; a.facetCategory = null
+
+        // Kategorie per Link beobachten
+        a.openAdd(2); idle()
+        shot("21-add-category")
+        a.back(); idle()
+
+        // eigenen Shop hinzufügen
+        a.selectTab(Tab.SETTINGS); idle()
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithText("Eigenen Shop hinzufügen").performScrollTo()
+        compose.mainClock.autoAdvance = false
+        compose.mainClock.advanceTimeBy(8000); idle()   // Snackbar ausblenden
+        compose.onNodeWithText("Eigenen Shop hinzufügen").performClick(); idle()
+        compose.mainClock.autoAdvance = true
+        compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("https://www.velo-mueller.ch/")
+        compose.onNodeWithText("Hinzufügen").performScrollTo()
+        compose.mainClock.autoAdvance = false; idle()
+        shot("22-settings-custom-shop")
+        compose.onNodeWithText("Hinzufügen").performClick(); idle()
+        assertEquals("Velo Mueller", a.settings.customShops.single().name)
+        assertTrue("custom-velo-mueller.ch" in a.settings.enabledShops)
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithText("Eigene Shops").performScrollTo()
+        compose.mainClock.autoAdvance = false; idle()
+        shot("23-settings-custom-list")
 
         // Alle Stile, hell und dunkel
         a.selectTab(Tab.BASKET)

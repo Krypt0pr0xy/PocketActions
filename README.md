@@ -28,13 +28,16 @@
 | 📈 **Preisverlauf** | Diagramm pro Artikel, eine Linie pro Shop, Wunschpreis als Linie, Zeitraum 7 T bis alles |
 | 🔔 **Überwachung** | Prüfung im Hintergrund (stündlich bis täglich), Meldung bei Preissenkung oder erreichtem Wunschpreis |
 | 🏪 **Im Laden abholbar** | Filter *Alle Shops / Im Laden abholbar / Nur online*: Brauchst du etwas sofort, zeigen Suche und Preisvergleich nur Shops mit Filialen |
-| 🏷️ **Aktionen** | Reduzierte Artikel aus deinem Warenkorb und die Aktionsseiten der Shops |
+| 🏷️ **Aktionen** | Aktionen aller Shops auf einen Blick, mit Rabatt in % neben dem Preis, nach Kategorie und Marke filterbar |
+| ↕️ **Beste Deals zuerst** | Sortieren nach *Günstigste* oder *Grösster Rabatt*, in Aktionen, Suche und Kategorien |
+| 🗂️ **Kategorien beobachten** | Statt eines Artikels eine ganze Kategorie, Marke oder Suche in den Warenkorb legen (z. B. alle reduzierten Einhell-Werkzeuge). Neue Treffer werden gemeldet |
+| ➕ **Eigene Shops** | Fehlt ein Shop? Produkt-Link teilen, der Shop wird automatisch übernommen, oder in den Einstellungen per Link hinzufügen |
 | 🎨 **4 Designs** | Kontrast, Feuilleton, Magazin, Terminal, jeweils hell und dunkel, gleich wie in allen Pocket-Apps |
 | ⬆️ **Update in der App** | *Einstellungen → Nach Updates suchen* lädt die neue Version direkt herunter |
 
 ## Shops
 
-23 Schweizer Shops, einzeln oder pro Gruppe ein- und ausschaltbar (🏪 = Filialen, vor Ort kaufen oder abholen):
+23 Schweizer Shops plus eigene, einzeln oder pro Gruppe ein- und ausschaltbar (🏪 = Filialen, vor Ort kaufen oder abholen):
 
 | Gruppe | Shops |
 |---|---|

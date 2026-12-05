@@ -1,5 +1,11 @@
 package app.pocketactions.ui
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.material.icons.outlined.NotificationAdd
+import androidx.compose.material.icons.outlined.Category
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -73,13 +79,14 @@ fun AddScreen(a: AppState) {
                 PrimaryTabRow(selectedTabIndex = a.addTab, containerColor = MaterialTheme.colorScheme.background) {
                     Tab(a.addTab == 0, { a.addTab = 0 }, text = { Text("Suchen") }, icon = { Icon(Icons.Filled.Search, null) })
                     Tab(a.addTab == 1, { a.addTab = 1 }, text = { Text("Link") }, icon = { Icon(Icons.Filled.Link, null) })
+                    Tab(a.addTab == 2, { a.addTab = 2 }, text = { Text("Kategorie") }, icon = { Icon(Icons.Outlined.Category, null) })
                 }
             }
         },
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
-                if (a.addTab == 0) SearchTab(a) else LinkTab(a)
+                when (a.addTab) { 0 -> SearchTab(a); 1 -> LinkTab(a); else -> CategoryTab(a) }
             }
             a.addStatus?.let { s ->
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable(enabled = true) {}, contentAlignment = Alignment.Center) {
@@ -121,45 +128,91 @@ private fun SearchTab(a: AppState) {
                 textAlign = TextAlign.Center, color = cs.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
             )
         }
-        for (r in a.results) {
-            item(key = "h-" + r.shop.id) {
-                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ShopTagWithStore(r.shop.id)
-                    Spacer(Modifier.size(8.dp))
-                    if (r.loading) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                    r.error?.let { e ->
-                        Text(e, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { open(r.shop.searchUrl(a.lastQuery)) }) {
-                            Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(16.dp)); Spacer(Modifier.size(4.dp)); Text("Im Browser", maxLines = 1, softWrap = false)
-                        }
-                    }
+        if (a.results.isNotEmpty()) {
+            item { SortChips(a, Modifier.padding(top = 4.dp)) }
+            item {
+                TextButton(
+                    onClick = { a.addWatch(app.pocketactions.data.Watch(0, a.lastQuery, query = a.lastQuery)) },
+                    modifier = Modifier.padding(horizontal = 8.dp), enabled = a.results.none { it.loading },
+                ) {
+                    Icon(Icons.Outlined.NotificationAdd, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp))
+                    Text("Suche \"${a.lastQuery}\" im Warenkorb beobachten", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+        }
+        if (a.sort != app.pocketactions.data.SortMode.RECOMMENDED && a.results.isNotEmpty()) {
+            // sortiert: alle Treffer in einer Liste, Shops ohne Treffer darunter
+            val all = visibleHits(a, a.results.flatMap { it.hits })
+            items(all, key = { "s-" + it.shopId + it.url }) { h -> HitRow(h, adding = false, showShop = true) { a.addHit(h) } }
+            for (r in a.results.filter { it.hits.isEmpty() }) item(key = "e-" + r.shop.id) { ShopResultHeader(a, r) }
+        } else for (r in a.results) {
+            item(key = "h-" + r.shop.id) { ShopResultHeader(a, r) }
             items(r.hits, key = { "r-" + r.shop.id + it.url }) { h -> HitRow(h, adding = false) { a.addHit(h) } }
         }
     }
 }
 
 @Composable
-fun HitRow(h: SearchHit, adding: Boolean, onAdd: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(enabled = !adding, onClick = onAdd).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        ProductImage(h.imageUrl, 48.dp)
-        Spacer(Modifier.size(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(h.name ?: h.url, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                h.price?.let { Text(Fmt.chf(it), style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) }
-                if (h.regularPrice != null && h.price != null && h.regularPrice > h.price) {
-                    Spacer(Modifier.size(6.dp))
-                    Text(
-                        Fmt.chf(h.regularPrice), style = MaterialTheme.typography.bodySmall.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+private fun ShopResultHeader(a: AppState, r: app.pocketactions.ShopResult) {
+    val open = rememberOpenUrl()
+    val cs = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        ShopTagWithStore(r.shop.id)
+        Spacer(Modifier.size(8.dp))
+        if (r.loading) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+        r.error?.let { e ->
+            Text(e, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            TextButton(onClick = { open(r.shop.searchUrl(a.lastQuery)) }) {
+                Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(16.dp)); Spacer(Modifier.size(4.dp)); Text("Im Browser", maxLines = 1, softWrap = false)
             }
         }
-        if (adding) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-        else Icon(Icons.Filled.AddShoppingCart, "Hinzufügen", tint = MaterialTheme.colorScheme.primary)
+    }
+}
+
+/** Ganze Kategorie / Marke / Aktionsseite eines Shops beobachten (statt eines einzelnen Artikels). */
+@Composable
+private fun CategoryTab(a: AppState) {
+    var link by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var reduced by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val paste = rememberClipboard()
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            "Kein bestimmter Artikel? Beobachte eine ganze Kategorie-, Marken- oder Aktionsseite eines Shops, z. B. alle Einhell-Werkzeuge. " +
+                "Die App lädt die Liste regelmässig und meldet neue Treffer.",
+        )
+        OutlinedTextField(
+            link, { link = it; error = null }, Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("Link zur Kategorie- oder Markenseite") }, placeholder = { Text("https://www.obi.ch/akkuschrauber/…") },
+            trailingIcon = { IconButton(onClick = { paste()?.let { t -> Fmt.extractUrl(t)?.let { link = it } } }) { Icon(Icons.Filled.ContentPaste, "Aus Zwischenablage einfügen") } },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+        )
+        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Name (optional)") }, placeholder = { Text("z. B. Akkuschrauber OBI") })
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Nur reduzierte Artikel", Modifier.weight(1f))
+            androidx.compose.material3.Switch(checked = reduced, onCheckedChange = { reduced = it })
+        }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        Button(onClick = {
+            val url = Fmt.extractUrl(link)
+            val shop = url?.let { app.pocketactions.data.Shops.forUrl(it) }
+            error = when {
+                url == null -> "Bitte einen gültigen Link einfügen."
+                shop == null -> "Diesen Shop kennt die App noch nicht. Füge ihn zuerst in den Einstellungen hinzu."
+                else -> null
+            }
+            if (error == null) {
+                val title = name.trim().ifEmpty { app.pocketactions.data.Facets.category(url!! + "/x")?.let { "$it – ${shop!!.name}" } ?: shop!!.name }
+                a.addWatch(app.pocketactions.data.Watch(0, title, shopId = shop!!.id, url = url, onlyReduced = reduced))
+            }
+        }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Outlined.NotificationAdd, null, Modifier.size(18.dp)); Spacer(Modifier.size(8.dp)); Text("Kategorie beobachten")
+        }
+        Text(
+            "Oder: Suche im Tab \"Suchen\" und tippe \"Suche beobachten\", oder filtere im Tab Aktionen nach Marke/Kategorie und tippe \"Beobachten\".",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

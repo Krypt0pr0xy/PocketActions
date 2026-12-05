@@ -38,6 +38,9 @@ import androidx.compose.ui.unit.dp
 import app.pocketactions.AppState
 import app.pocketactions.Fmt
 import app.pocketactions.data.Shops
+import app.pocketactions.data.Watch
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.material.icons.outlined.NotificationAdd
 
 /** Aktionen: (1) reduzierte Artikel im Warenkorb, (2) Aktions-/Tagesangebote der Shops. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -88,23 +91,42 @@ fun DealsScreen(a: AppState, bottomBar: @Composable () -> Unit) {
                 item { HorizontalDivider(Modifier.padding(vertical = 12.dp), color = cs.outlineVariant) }
                 item { Header("Aktionen der Shops", Modifier.padding(horizontal = 16.dp)) }
                 item {
-                    FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (s in a.enabledShops) FilterChip(
-                            selected = a.dealShop == s.id, onClick = { a.selectDealShop(s.id) },
-                            label = { Text(s.name, maxLines = 1, softWrap = false) },
-                        )
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item {
+                            FilterChip(selected = a.dealShop == Watch.ALL_SHOPS, onClick = { a.selectDealShop(Watch.ALL_SHOPS) }, label = { Text("Alle Shops", maxLines = 1, softWrap = false) })
+                        }
+                        for (s in a.enabledShops) item {
+                            FilterChip(selected = a.dealShop == s.id, onClick = { a.selectDealShop(s.id) }, label = { Text(s.name, maxLines = 1, softWrap = false) })
+                        }
                     }
                 }
                 val id = a.dealShop
                 if (id != null) {
-                    item {
+                    val all = id == Watch.ALL_SHOPS
+                    val err = a.dealErrors[id]
+                    val hits = a.dealHits[id]
+                    if (!all) item {
                         TextButton(onClick = { open(Shops.byId(id)!!.dealsUrl) }, modifier = Modifier.padding(horizontal = 8.dp)) {
                             Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp))
                             Text("Aktionsseite von ${Shops.name(id)} öffnen")
                         }
                     }
-                    val err = a.dealErrors[id]
-                    val hits = a.dealHits[id]
+                    if (!hits.isNullOrEmpty()) {
+                        item { SortChips(a) }
+                        item { FacetChips(a, hits) }
+                        item {
+                            val shown = visibleHits(a, hits)
+                            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "${shown.size} Artikel" + (shown.count { it.isOnSale }.takeIf { it > 0 }?.let { " · $it mit Rabatt" } ?: ""),
+                                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = { a.watchCurrentDeals() }) {
+                                    Icon(Icons.Outlined.NotificationAdd, null, Modifier.size(18.dp)); Spacer(Modifier.size(4.dp)); Text("Beobachten", maxLines = 1, softWrap = false)
+                                }
+                            }
+                        }
+                    }
                     when {
                         a.dealsLoading && hits == null && err == null -> item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
                         err != null && hits.isNullOrEmpty() -> item {
@@ -116,7 +138,7 @@ fun DealsScreen(a: AppState, bottomBar: @Composable () -> Unit) {
                                 )
                             }
                         }
-                        hits != null -> items(hits, key = { "d-" + it.url }) { h -> HitRow(h, adding = a.adding[h.url] == true) { a.addDeal(h) } }
+                        hits != null -> items(visibleHits(a, hits), key = { "d-" + it.url }) { h -> HitRow(h, adding = a.adding[h.url] == true, showShop = all) { a.addDeal(h) } }
                     }
                 }
             }

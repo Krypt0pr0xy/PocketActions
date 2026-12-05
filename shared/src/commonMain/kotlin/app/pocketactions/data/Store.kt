@@ -34,6 +34,7 @@ class Store(private val dir: KFile) {
     private var products = ArrayList<Product>()
     private var offers = ArrayList<Offer>()
     private var history = ArrayList<PricePoint>()
+    private var watches = ArrayList<Watch>()
     private var nextId = 1L
     private var loadedAt = -1L
 
@@ -42,7 +43,7 @@ class Store(private val dir: KFile) {
     private fun ensureLoaded() {
         val m = if (dbFile.exists()) dbFile.lastModified() else 0L
         if (m == loadedAt) return
-        products = ArrayList(); offers = ArrayList(); history = ArrayList(); nextId = 1
+        products = ArrayList(); offers = ArrayList(); history = ArrayList(); watches = ArrayList(); nextId = 1
         if (dbFile.exists()) runCatching {
             val root = Json.parseToJsonElement(dbFile.readText()).jsonObject
             nextId = root.long("nextId") ?: 1
@@ -59,6 +60,19 @@ class Store(private val dir: KFile) {
                     productId = o.long("p")!!, shopId = o.str("shop")!!, url = o.str("url")!!, price = o.dbl("price"),
                     regularPrice = o.dbl("regular"), available = o.bool("avail") ?: true, lastChecked = o.long("checked"),
                     error = o.str("error"),
+                )
+            }
+            root["watches"]?.jsonArray?.forEach { e ->
+                val o = e.jsonObject
+                watches += Watch(
+                    id = o.long("id")!!, title = o.str("title") ?: "?", query = o.str("q"), shopId = o.str("shop"), url = o.str("url"),
+                    brand = o.str("brand"), category = o.str("cat"), onlyReduced = o.bool("reduced") ?: false,
+                    hits = o["hits"]?.jsonArray?.map { h ->
+                        val x = h.jsonObject
+                        SearchHit(x.str("s") ?: "", x.str("u") ?: "", x.str("n"), x.str("i"), x.dbl("p"), x.dbl("r"))
+                    } ?: emptyList(),
+                    seen = o["seen"]?.jsonArray?.map { it.jsonPrimitive.content }?.toSet() ?: emptySet(),
+                    newCount = o.int("new") ?: 0, lastChecked = o.long("checked"), error = o.str("error"), createdAt = o.long("created") ?: 0,
                 )
             }
             // Historie kompakt: [produkt, shop, preis, zeit]
@@ -90,6 +104,23 @@ class Store(private val dir: KFile) {
                         put("p", o.productId); put("shop", o.shopId); put("url", o.url); putOpt("price", o.price)
                         putOpt("regular", o.regularPrice); put("avail", o.available); putOpt("checked", o.lastChecked)
                         putOpt("error", o.error)
+                    })
+                }
+            })
+            put("watches", buildJsonArray {
+                watches.forEach { w ->
+                    add(buildJsonObject {
+                        put("id", w.id); put("title", w.title); putOpt("q", w.query); putOpt("shop", w.shopId); putOpt("url", w.url)
+                        putOpt("brand", w.brand); putOpt("cat", w.category); put("reduced", w.onlyReduced)
+                        put("hits", buildJsonArray {
+                            w.hits.forEach { h ->
+                                add(buildJsonObject {
+                                    put("s", h.shopId); put("u", h.url); putOpt("n", h.name); putOpt("i", h.imageUrl); putOpt("p", h.price); putOpt("r", h.regularPrice)
+                                })
+                            }
+                        })
+                        put("seen", JsonArray(w.seen.map { JsonPrimitive(it) }))
+                        put("new", w.newCount); putOpt("checked", w.lastChecked); putOpt("error", w.error); put("created", w.createdAt)
                     })
                 }
             })
@@ -146,6 +177,13 @@ class Store(private val dir: KFile) {
         history.removeAll { it.productId == productId && it.shopId == shopId }
     }
 
+    // --- Beobachtete Kategorien -------------------------------------------------
+    suspend fun watches(): List<Watch> = read { watches.sortedByDescending { it.createdAt } }
+    suspend fun watch(id: Long): Watch? = read { watches.firstOrNull { it.id == id } }
+    suspend fun insertWatch(w: Watch): Long = write { val id = nextId++; watches += w.copy(id = id); id }
+    suspend fun updateWatch(w: Watch) = write { val i = watches.indexOfFirst { it.id == w.id }; if (i >= 0) watches[i] = w }
+    suspend fun deleteWatch(id: Long) = write { watches.removeAll { it.id == id } }
+
     // --- Preishistorie ---------------------------------------------------------
     suspend fun addPricePoint(p: PricePoint) = write { history += p }
 
@@ -169,12 +207,18 @@ class Store(private val dir: KFile) {
 
     suspend fun reserveIds(n: Int): Long = write { val first = nextId; nextId += n; first }
 
-    suspend fun clearAll() = write { products.clear(); offers.clear(); history.clear() }
+    suspend fun clearAll() = write { products.clear(); offers.clear(); history.clear(); watches.clear() }
 
     // --- Einstellungen ---------------------------------------------------------
     fun loadSettings(): Settings {
-        if (!settingsFile.exists()) return Settings()
+        if (!settingsFile.exists()) return Settings().also { Shops.custom = emptyList() }
         return runCatching {
+            // eigene Shops zuerst bekannt machen (Standard-Auswahl, Shops.all)
+            Shops.custom = Json.parseToJsonElement(settingsFile.readText()).jsonObject["custom"]?.jsonArray?.mapNotNull { e ->
+                val c = e.jsonObject
+                CustomShop(c.str("id") ?: return@mapNotNull null, c.str("name") ?: "?", c.str("host") ?: return@mapNotNull null,
+                    c.str("search"), c.str("deals"), c.bool("stores") ?: false)
+            }?.map(Shops::fromCustom) ?: emptyList()
             val o = Json.parseToJsonElement(settingsFile.readText()).jsonObject
             val d = Settings()
             Settings(
@@ -189,6 +233,11 @@ class Store(private val dir: KFile) {
                 theme = ThemeMode.entries.firstOrNull { it.name == o.str("theme") } ?: d.theme,
                 style = ThemeStyle.entries.firstOrNull { it.name == o.str("style") } ?: d.style,
                 filter = ShopFilter.entries.firstOrNull { it.name == o.str("filter") } ?: d.filter,
+                customShops = o["custom"]?.jsonArray?.mapNotNull { e ->
+                    val c = e.jsonObject
+                    CustomShop(c.str("id") ?: return@mapNotNull null, c.str("name") ?: "?", c.str("host") ?: return@mapNotNull null,
+                        c.str("search"), c.str("deals"), c.bool("stores") ?: false)
+                } ?: emptyList(),
             )
         }.getOrDefault(Settings())
     }
@@ -197,7 +246,15 @@ class Store(private val dir: KFile) {
         settingsFile.writeAtomic(buildJsonObject {
             put("shops", JsonArray(s.enabledShops.map { JsonPrimitive(it) }))
             put("interval", s.intervalHours); put("notify", s.notifications); put("drop", s.dropPercent)
+            Shops.custom = s.customShops.map(Shops::fromCustom)
             put("known", JsonArray(Shops.all.map { JsonPrimitive(it.id) }))
+            put("custom", buildJsonArray {
+                s.customShops.forEach { c ->
+                    add(buildJsonObject {
+                        put("id", c.id); put("name", c.name); put("host", c.host); putOpt("search", c.searchUrl); putOpt("deals", c.dealsUrl); put("stores", c.stores)
+                    })
+                }
+            })
             put("theme", s.theme.name); put("style", s.style.name); put("filter", s.filter.name)
         }.toString())
     }

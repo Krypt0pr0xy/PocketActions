@@ -45,7 +45,10 @@ class Scraper(private val fetcher: (String) -> Http.Response = { Http.get(it) })
     }
 
 
-    fun deals(shop: Shop, limit: Int = 30): List<SearchHit> = parseListingPage(fetch(shop.dealsUrl), shop, limit)
+    fun deals(shop: Shop, limit: Int = 60): List<SearchHit> = parseListingPage(fetch(shop.dealsUrl), shop, limit)
+
+    /** Beliebige Listen-Seite eines Shops (Kategorie, Marke, Aktionen) – für beobachtete Kategorien. */
+    fun listing(shop: Shop, url: String, limit: Int = 60): List<SearchHit> = parseListingPage(fetch(url), shop, limit)
 
     companion object {
         private val json = Json { isLenient = true; ignoreUnknownKeys = true }
@@ -221,9 +224,48 @@ class Scraper(private val fetcher: (String) -> Http.Response = { Http.get(it) })
                     continue
                 }
                 val clean = abs.substringBefore('?').substringBefore('#')
-                hits[k] = SearchHit(shop.id, clean, title.ifEmpty { null }, imgSrc)
+                val (price, regular) = tilePrices(a, shop)
+                hits[k] = SearchHit(shop.id, clean, title.ifEmpty { null }, imgSrc, price, regular)
             }
             return hits.values.take(limit)
+        }
+
+        private val PRICE_IN_TEXT = Regex(
+            """(?<![-−–\d.,'’])(?:(?:CHF|Fr\.)\s*(\d{1,3}(?:['’\u00a0\u202f ]\d{3})+|\d+)(?:[.,](\d{2}|[-–—]{1,2}))?|(\d{1,3}(?:['’]\d{3})+|\d+)[.,](\d{2}|[-–—]{1,2}))(?![\d%]|\.\d)(?!\s*(?:/|%|cm|mm|kg|W\b|V\b|GB|TB|Ah|l\b|m\b))""",
+        )
+
+        /** Preise im Text einer Produktkachel ("CHF 54.95 statt 79.95", "1'299.–"). */
+        fun pricesInText(text: String): List<Double> = PRICE_IN_TEXT.findAll(text).mapNotNull { m ->
+            // Datum ("bis 8.12.", "8.12.2026") ist kein Preis
+            if (text.getOrNull(m.range.last + 1) == '.' && text.getOrNull(m.range.last + 2)?.isLetter() != true && !m.value.startsWith("CHF")) return@mapNotNull null
+            val int = (m.groupValues[1].ifEmpty { m.groupValues[3] }).replace(Regex("['’\u00a0\u202f ]"), "")
+            val dec = m.groupValues[2].ifEmpty { m.groupValues[4] }
+            val v = int.toDoubleOrNull() ?: return@mapNotNull null
+            val cents = dec.toIntOrNull()
+            (if (cents != null) v + cents / 100.0 else v).takeIf { it in 0.5..200_000.0 }
+        }.toList()
+
+        /**
+         * Preis und Streichpreis aus der Kachel um einen Produkt-Link: vom Link aufwärts bis zum grössten
+         * Element, das nur diesen einen Artikel enthält.
+         */
+        private fun tilePrices(a: com.fleeksoft.ksoup.nodes.Element, shop: Shop): Pair<Double?, Double?> {
+            val own = key(Fmt.resolve(shop.baseUrl, a.attr("href")))
+            var tile = a
+            for (depth in 0 until 7) {
+                val parent = tile.parent() ?: break
+                val others = parent.select("a[href]").any { o ->
+                    val u = Fmt.resolve(shop.baseUrl, o.attr("href"))
+                    shop.productLink.matches(Fmt.path(u)) && key(u) != own
+                }
+                if (others) break
+                tile = parent
+            }
+            val prices = pricesInText(tile.text()).distinct()
+            if (prices.isEmpty()) return null to null
+            val price = prices.min()
+            val regular = prices.max().takeIf { prices.size >= 2 && it > price * 1.01 && it < price * 10 }
+            return price to regular
         }
     }
 }
