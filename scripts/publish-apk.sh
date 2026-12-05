@@ -19,7 +19,7 @@ printf '{"versionCode":%s,"buildId":%s,"versionName":"%s","commit":"%s","sha256"
   "$CODE" "$BUILD_ID" "$VER" "$REV" "$SHA" > "$TMP/version.json"
 printf 'PocketActions %s (Commit %s)\n\nDownload: https://github.com/Krypt0pr0xy/PocketActions/raw/apk/PocketActions.apk\n' "$VER" "$REV" > "$TMP/README.md"
 git -C "$TMP" add -A
-git -C "$TMP" -c user.name="$(git config user.name)" -c user.email="$(git config user.email)" commit -qm "APK $VER ($REV)"
+git -C "$TMP" -c user.name="$(git config user.name || echo PocketActions)" -c user.email="$(git config user.email || echo apk@localhost)" commit -qm "APK $VER ($REV)"
 git fetch -q "$TMP" apk
 git push -qf origin FETCH_HEAD:refs/heads/apk
 echo "https://github.com/Krypt0pr0xy/PocketActions/raw/apk/PocketActions.apk"
