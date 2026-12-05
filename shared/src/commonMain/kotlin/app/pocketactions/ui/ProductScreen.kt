@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.pocketactions.AppState
+import app.pocketactions.data.accepts
 import app.pocketactions.Fmt
 import app.pocketactions.Range
 import app.pocketactions.data.Offer
@@ -94,7 +95,8 @@ fun ProductScreen(a: AppState) {
             return@Scaffold
         }
         val p = d.product
-        val best = PriceMonitor.best(d.offers)
+        val shown = d.offers.filter { o -> Shops.byId(o.shopId)?.let { a.settings.filter.accepts(it) } ?: true }
+        val best = PriceMonitor.best(shown)
         val cs = MaterialTheme.colorScheme
         Box(Modifier.padding(pad).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Column(
@@ -152,8 +154,9 @@ fun ProductScreen(a: AppState) {
                     }
                     IconButton(onClick = { a.refreshProduct() }, enabled = !a.busy) { Icon(Icons.Filled.Refresh, "Jetzt prüfen") }
                 }
-                if (d.offers.isEmpty()) Text("Noch keine Angebote.", color = cs.onSurfaceVariant)
-                for (o in d.offers) OfferRow(o, best, onOpen = { open(o.url) }, onLongPress = { removeOffer = o })
+                ShopFilterChips(a, Modifier.padding(bottom = 4.dp))
+                if (shown.isEmpty()) Text(if (d.offers.isEmpty()) "Noch keine Angebote." else "Kein Angebot passt zum Filter.", color = cs.onSurfaceVariant)
+                for (o in shown) OfferRow(o, best, onOpen = { open(o.url) }, onLongPress = { removeOffer = o })
                 Text(
                     "Antippen öffnet den Shop, lange drücken entfernt ein falsch erkanntes Angebot.",
                     style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 24.dp),
@@ -187,7 +190,7 @@ private fun OfferRow(o: Offer, best: Offer?, onOpen: () -> Unit, onLongPress: ()
     ItemSurface(stripe = shopColor(o.shopId), highlight = isBest, modifier = Modifier.combinedClickable(onClick = onOpen, onLongClick = onLongPress)) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                ShopTag(o.shopId)
+                ShopTagWithStore(o.shopId)
                 Spacer(Modifier.size(4.dp))
                 Text(
                     o.error ?: o.lastChecked?.let { "geprüft ${Fmt.dateTime(it)}" } ?: "nie geprüft",

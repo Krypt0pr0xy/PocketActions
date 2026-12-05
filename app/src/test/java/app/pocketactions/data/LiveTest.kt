@@ -13,7 +13,7 @@ class LiveTest {
         assumeTrue(System.getProperty("live") == "true")
         val s = Scraper()
         for (shop in Shops.all) {
-            val r = runCatching { s.search(shop, "Sony WH-1000XM5", 4) }
+            val r = runCatching { s.search(shop, when (shop.kind) { app.pocketactions.data.ShopKind.BAUMARKT -> "Akkuschrauber"; app.pocketactions.data.ShopKind.SPORT -> "Velohelm"; app.pocketactions.data.ShopKind.WARENHAUS -> "Lampe"; else -> "Sony WH-1000XM5" }, 4) }
             println("SEARCH ${shop.name}: " + r.fold({ "${it.size} Treffer, ${it.count { h -> h.price != null }} mit Preis: ${it.firstOrNull()}" }, { "FEHLER ${it.message}" }))
             r.getOrNull()?.firstOrNull()?.let { h ->
                 println("  PRODUKT: " + runCatching { s.scrapeProduct(h.url) }.fold({ it.toString() }, { "FEHLER ${it.message}" }))

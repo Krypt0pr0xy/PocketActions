@@ -102,6 +102,11 @@ class ScreensTest {
         shot("02-add-search")
         assertTrue(a.results.first { it.shop.id == "mediamarkt" }.hits.isNotEmpty())
         assertEquals("Zeitüberschreitung", a.results.first { it.shop.id == "brack" }.error)
+        // Filter: nur Shops mit Filialen
+        compose.onNodeWithText("Im Laden abholbar").performClick(); idle { a.results.none { it.loading } }
+        assertTrue(a.results.none { it.shop.id == "brack" } && a.results.any { it.shop.id == "jumbo" })
+        shot("02b-add-search-store")
+        compose.onNodeWithText("Alle Shops").performClick(); idle { a.results.none { it.loading } }
         compose.onNodeWithText("Link").performClick(); idle()
         shot("03-add-link")
         compose.onNodeWithText("Suchen").performClick(); idle()
@@ -118,6 +123,10 @@ class ScreensTest {
         compose.onNodeWithText("Nach Updates suchen").performScrollTo()
         compose.mainClock.autoAdvance = false; idle()
         shot("05b-settings-app")
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithText("Baumarkt & Garten").performScrollTo()
+        compose.mainClock.autoAdvance = false; idle()
+        shot("05c-settings-shops")
         compose.mainClock.autoAdvance = true   // Scroll-Animation braucht laufende Uhr (kein Textfeld fokussiert)
         compose.onNodeWithText("Demo-Daten laden").performScrollTo()
         compose.mainClock.autoAdvance = false

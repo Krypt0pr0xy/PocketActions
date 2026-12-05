@@ -13,6 +13,8 @@ import app.pocketactions.data.Product
 import app.pocketactions.data.SearchHit
 import app.pocketactions.data.Settings
 import app.pocketactions.data.Shop
+import app.pocketactions.data.ShopFilter
+import app.pocketactions.data.accepts
 import app.pocketactions.data.Shops
 import app.pocketactions.data.Store
 import app.pocketactions.data.loadDemoData
@@ -203,7 +205,7 @@ class AppState(val store: Store, private val scope: CoroutineScope, val monitor:
         val q = query.trim()
         if (q.isEmpty()) return@launchSafe
         lastQuery = q
-        val list = enabledShops.map { ShopResult(it) }
+        val list = enabledShops.filter { settings.filter.accepts(it) }.map { ShopResult(it) }
         results.clear(); results.addAll(list)
         list.map { r ->
             scope.async {
@@ -314,6 +316,13 @@ class AppState(val store: Store, private val scope: CoroutineScope, val monitor:
     }
 
     // --- Einstellungen ----------------------------------------------------------
+    /** Filter „im Laden abholbar / nur online“; eine laufende Suche wird mit dem neuen Filter wiederholt. */
+    fun setFilter(f: ShopFilter) {
+        if (f == settings.filter) return
+        updateSettings(settings.copy(filter = f))
+        if (lastQuery.isNotEmpty() && query.trim() == lastQuery) search()
+    }
+
     fun updateSettings(s: Settings) {
         val shopsChanged = s.enabledShops != settings.enabledShops
         settings = s

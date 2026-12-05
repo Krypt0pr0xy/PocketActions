@@ -178,12 +178,17 @@ class Store(private val dir: KFile) {
             val o = Json.parseToJsonElement(settingsFile.readText()).jsonObject
             val d = Settings()
             Settings(
-                enabledShops = o["shops"]?.jsonArray?.map { it.jsonPrimitive.content }?.toSet() ?: d.enabledShops,
+                enabledShops = o["shops"]?.jsonArray?.map { it.jsonPrimitive.content }?.toSet()?.let { saved ->
+                    // Shops, die beim Speichern noch nicht existierten, sind eingeschaltet
+                    val known = o["known"]?.jsonArray?.map { it.jsonPrimitive.content }?.toSet() ?: Shops.legacy
+                    saved + Shops.all.map { it.id }.filter { it !in known }
+                } ?: d.enabledShops,
                 intervalHours = o.int("interval") ?: d.intervalHours,
                 notifications = o.bool("notify") ?: d.notifications,
                 dropPercent = o.int("drop") ?: d.dropPercent,
                 theme = ThemeMode.entries.firstOrNull { it.name == o.str("theme") } ?: d.theme,
                 style = ThemeStyle.entries.firstOrNull { it.name == o.str("style") } ?: d.style,
+                filter = ShopFilter.entries.firstOrNull { it.name == o.str("filter") } ?: d.filter,
             )
         }.getOrDefault(Settings())
     }
@@ -192,7 +197,8 @@ class Store(private val dir: KFile) {
         settingsFile.writeAtomic(buildJsonObject {
             put("shops", JsonArray(s.enabledShops.map { JsonPrimitive(it) }))
             put("interval", s.intervalHours); put("notify", s.notifications); put("drop", s.dropPercent)
-            put("theme", s.theme.name); put("style", s.style.name)
+            put("known", JsonArray(Shops.all.map { JsonPrimitive(it.id) }))
+            put("theme", s.theme.name); put("style", s.style.name); put("filter", s.filter.name)
         }.toString())
     }
 }

@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.pocketactions.AppState
 import app.pocketactions.data.Shops
+import app.pocketactions.data.ShopKind
 import app.pocketactions.data.ThemeMode
 import app.pocketactions.data.ThemeStyle
 
@@ -78,19 +79,33 @@ fun SettingsScreen(a: AppState, bottomBar: @Composable () -> Unit) {
 
                 Header("Distributoren", Modifier.padding(top = 8.dp))
                 Text("Nur ausgewählte Shops werden durchsucht, verglichen und überwacht.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                for (shop in Shops.all) {
-                    val on = shop.id in st.enabledShops
-                    Row(
-                        Modifier.fillMaxWidth().toggleable(on, role = Role.Switch) {
-                            a.updateSettings(st.copy(enabledShops = if (it) st.enabledShops + shop.id else st.enabledShops - shop.id))
-                        }.padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            ShopTag(shop.id)
-                            Text(shop.hosts.first(), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                for (kind in ShopKind.entries) {
+                    val group = Shops.all.filter { it.kind == kind }
+                    val allOn = group.all { it.id in st.enabledShops }
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(kind.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        TextButton(onClick = {
+                            val ids = group.map { it.id }.toSet()
+                            a.updateSettings(st.copy(enabledShops = if (allOn) st.enabledShops - ids else st.enabledShops + ids))
+                        }) { Text(if (allOn) "Alle aus" else "Alle an", maxLines = 1, softWrap = false) }
+                    }
+                    for (shop in group) {
+                        val on = shop.id in st.enabledShops
+                        Row(
+                            Modifier.fillMaxWidth().toggleable(on, role = Role.Switch) {
+                                a.updateSettings(st.copy(enabledShops = if (it) st.enabledShops + shop.id else st.enabledShops - shop.id))
+                            }.padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                ShopTagWithStore(shop.id)
+                                Text(
+                                    shop.hosts.first().removePrefix("www.") + if (shop.stores) " · Filialen" else " · nur online",
+                                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+                                )
+                            }
+                            Switch(checked = on, onCheckedChange = null)
                         }
-                        Switch(checked = on, onCheckedChange = null)
                     }
                 }
 

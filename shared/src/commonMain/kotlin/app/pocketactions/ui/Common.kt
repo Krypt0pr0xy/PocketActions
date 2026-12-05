@@ -34,6 +34,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material.icons.outlined.LocalShipping
 import app.pocketactions.data.Shops
 
 /** Markenfarbe eines Shops, im Dunkelmodus aufgehellt (lesbar auf dunklem Grund). */
@@ -52,6 +54,34 @@ fun ShopTag(id: String, modifier: Modifier = Modifier) {
     val sp = LocalSpec.current
     // gefüllte Etiketten brauchen die echte Markenfarbe, Text-Etiketten die lesbare
     Tag(Shops.name(id), shopColor(id, forText = sp.tags != TagLook.SOLID), modifier)
+}
+
+/** Shop-Etikett plus Laden-Symbol, wenn der Shop Filialen hat (vor Ort kaufen / abholen). */
+@Composable
+fun ShopTagWithStore(id: String, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.layout.Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        ShopTag(id)
+        if (Shops.byId(id)?.stores == true) Icon(
+            Icons.Outlined.Storefront, "Filialen", Modifier.padding(start = 4.dp).size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Auswahl „Alle Shops / Im Laden abholbar / Nur online“ (gilt für Suche und Preisvergleich). */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun ShopFilterChips(a: app.pocketactions.AppState, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.layout.FlowRow(modifier, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+        for (f in app.pocketactions.data.ShopFilter.entries) androidx.compose.material3.FilterChip(
+            selected = a.settings.filter == f, onClick = { a.setFilter(f) },
+            leadingIcon = when (f) {
+                app.pocketactions.data.ShopFilter.STORE -> ({ Icon(Icons.Outlined.Storefront, null, Modifier.size(18.dp)) })
+                app.pocketactions.data.ShopFilter.ONLINE -> ({ Icon(Icons.Outlined.LocalShipping, null, Modifier.size(18.dp)) })
+                else -> null
+            },
+            label = { Text(f.label, maxLines = 1, softWrap = false) },
+        )
+    }
 }
 
 /** Produktbild (weisser Grund, ganzes Bild sichtbar) mit Platzhalter. */

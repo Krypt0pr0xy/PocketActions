@@ -15,6 +15,9 @@ class Shop(
     private val search: (String) -> String,
     val dealsUrl: String,
     val productLink: Regex,
+    /** Filialen in der Schweiz: vor Ort kaufen oder online bestellen und im Laden abholen. */
+    val stores: Boolean,
+    val kind: ShopKind,
     /** Suchtreffer lädt der Shop erst per Script: in der App nicht abrufbar, nur „Im Browser“. */
     val browserSearchOnly: Boolean = false,
 ) {
@@ -23,50 +26,170 @@ class Shop(
     fun matches(url: String) = Fmt.host(url) in hosts
 }
 
+enum class ShopKind(val label: String) {
+    ELEKTRONIK("Elektronik & Haushalt"), BAUMARKT("Baumarkt & Garten"), WARENHAUS("Warenhaus & Wohnen"), SPORT("Sport"),
+}
+
+/** Welche Shops die Suche und der Preisvergleich zeigen. */
+enum class ShopFilter(val label: String) { ALL("Alle Shops"), STORE("Im Laden abholbar"), ONLINE("Nur online") }
+
+fun ShopFilter.accepts(s: Shop) = when (this) { ShopFilter.ALL -> true; ShopFilter.STORE -> s.stores; ShopFilter.ONLINE -> !s.stores }
+
+/** Suchbegriff als Pfad-Teil (/search/sony%20wh) statt Query (?q=sony+wh). */
+private fun path(q: String) = q.replace("+", "%20")
+
+/** Produkt-Links der Form …/p/<id> (viele Shops auf SAP Commerce). */
+private val P_LINK = Regex("""^(/[a-z0-9\-]+)*/p/[^?#/]+$""")
+
 object Shops {
+    /** Shops, die es vor dem Umbau auf mehr Shops gab: neue Shops werden bei bestehenden Einstellungen eingeschaltet. */
+    val legacy = setOf("brack", "galaxus", "digitec", "interdiscount", "microspot", "mediamarkt", "fust")
+
     val all = listOf(
         Shop(
             "brack", "Brack", 0xFFE30613, listOf("www.brack.ch", "brack.ch"),
             { "https://www.brack.ch/search?query=$it" },
             "https://www.brack.ch/aktionen",
             Regex("""^/(?!search|aktionen|marken|c/)[a-z0-9\-]+-\d{5,}$"""),
+            stores = false, kind = ShopKind.ELEKTRONIK,
         ),
         Shop(
             "galaxus", "Galaxus", 0xFF1F2A44, listOf("www.galaxus.ch", "galaxus.ch"),
             { "https://www.galaxus.ch/de/search?q=$it" },
             "https://www.galaxus.ch/de/daily-deal",
             Regex("""^/(de|fr|it|en)/s\d+/product/[^?#]+-\d+$"""),
+            stores = true, kind = ShopKind.ELEKTRONIK,
         ),
         Shop(
             "digitec", "Digitec", 0xFF005598, listOf("www.digitec.ch", "digitec.ch"),
             { "https://www.digitec.ch/de/search?q=$it" },
             "https://www.digitec.ch/de/daily-deal",
             Regex("""^/(de|fr|it|en)/s\d+/product/[^?#]+-\d+$"""),
+            stores = true, kind = ShopKind.ELEKTRONIK,
         ),
         Shop(
             "interdiscount", "Interdiscount", 0xFFD5001C, listOf("www.interdiscount.ch", "interdiscount.ch"),
             { "https://www.interdiscount.ch/de/search?search=$it" },
             "https://www.interdiscount.ch/de/aktionen",
             Regex("""^/(de|fr|it)/product/[^?#]+$"""),
+            stores = true, kind = ShopKind.ELEKTRONIK,
         ),
         Shop(
             "microspot", "Microspot", 0xFF00A0DF, listOf("www.microspot.ch", "microspot.ch"),
             { "https://www.microspot.ch/de/search?search=$it" },
             "https://www.microspot.ch/de/aktionen",
             Regex("""^/(de|fr|it)/[^?#]+--p\d+$"""),
+            stores = true, kind = ShopKind.ELEKTRONIK,
         ),
         Shop(
             "mediamarkt", "MediaMarkt", 0xFFDF0000, listOf("www.mediamarkt.ch", "mediamarkt.ch"),
             { "https://www.mediamarkt.ch/de/search.html?query=$it" },
             "https://www.mediamarkt.ch/de/promo-list/show_all?query=show_all",
             Regex("""^/(de|fr|it)/product/_[^?#]+\.html$"""),
+            stores = true, kind = ShopKind.ELEKTRONIK,
         ),
         Shop(
             "fust", "Fust", 0xFFE2001A, listOf("www.fust.ch", "fust.ch"),
             { "https://www.fust.ch/search?q=$it" },
             "https://www.fust.ch/promos/aktionen",
             Regex("""^(/[a-z0-9\-]+)+/p/\d{6,}$"""),
-            browserSearchOnly = true,
+            stores = true, kind = ShopKind.ELEKTRONIK, browserSearchOnly = true,
+        ),
+        Shop(
+            "nettoshop", "Nettoshop", 0xFF00A651, listOf("www.nettoshop.ch", "nettoshop.ch"),
+            { "https://www.nettoshop.ch/search?q=$it" },
+            "https://www.nettoshop.ch/promos/aktionen",
+            P_LINK, stores = false, kind = ShopKind.ELEKTRONIK, browserSearchOnly = true,
+        ),
+        Shop(
+            "conrad", "Conrad", 0xFF0062A8, listOf("www.conrad.ch", "conrad.ch"),
+            { "https://www.conrad.ch/de/search.html?search=$it" },
+            "https://www.conrad.ch/de/angebote.html",
+            Regex("""^/(de|fr|it|en)/p/[^?#]+\.html$"""), stores = false, kind = ShopKind.ELEKTRONIK,
+        ),
+        Shop(
+            "jumbo", "Jumbo", 0xFFB38600, listOf("www.jumbo.ch", "jumbo.ch"),
+            { "https://www.jumbo.ch/de/search?q=$it" },
+            "https://www.jumbo.ch/de/aktionen",
+            P_LINK, stores = true, kind = ShopKind.BAUMARKT,
+        ),
+        Shop(
+            "hornbach", "Hornbach", 0xFFE8750F, listOf("www.hornbach.ch", "hornbach.ch"),
+            { "https://www.hornbach.ch/s/${path(it)}" },
+            "https://www.hornbach.ch/aktionen/",
+            Regex("""^(/[a-z0-9\-]+)*/p/[^?#]+/\d+/?$"""), stores = true, kind = ShopKind.BAUMARKT, browserSearchOnly = true,
+        ),
+        Shop(
+            "bauhaus", "Bauhaus", 0xFFE30613, listOf("www.bauhaus.ch", "bauhaus.ch"),
+            { "https://www.bauhaus.ch/de/search?text=$it" },
+            "https://www.bauhaus.ch/de/angebote",
+            P_LINK, stores = true, kind = ShopKind.BAUMARKT,
+        ),
+        Shop(
+            "obi", "OBI", 0xFFE8650A, listOf("www.obi.ch", "obi.ch"),
+            { "https://www.obi.ch/search/${path(it)}/" },
+            "https://www.obi.ch/angebote",
+            Regex("""^(/[a-z0-9\-]+)+/p/\d{5,}$"""), stores = true, kind = ShopKind.BAUMARKT,
+        ),
+        Shop(
+            "landi", "Landi", 0xFFE2001A, listOf("www.landi.ch", "landi.ch"),
+            { "https://www.landi.ch/shop/suche?q=$it" },
+            "https://www.landi.ch/laden/aktuell/top-angebote",
+            Regex("""^/shop/[a-z0-9\-]+_\d{7,}$"""), stores = true, kind = ShopKind.BAUMARKT, browserSearchOnly = true,
+        ),
+        Shop(
+            "migros", "Migros / Do it", 0xFFFF6600, listOf("www.migros.ch", "migros.ch"),
+            { "https://www.migros.ch/de/search?query=$it" },
+            "https://www.migros.ch/de/content/do-it-garden",
+            Regex("""^/(de|fr|it)/product/[^?#]+$"""), stores = true, kind = ShopKind.BAUMARKT, browserSearchOnly = true,
+        ),
+        Shop(
+            "coop", "Coop Bau+Hobby", 0xFFE5501E, listOf("www.coop.ch", "coop.ch"),
+            { "https://www.coop.ch/de/search/?text=$it" },
+            "https://www.coop.ch/de/aktionen/",
+            P_LINK, stores = true, kind = ShopKind.BAUMARKT,
+        ),
+        Shop(
+            "manor", "Manor", 0xFFD0021B, listOf("www.manor.ch", "manor.ch"),
+            { "https://www.manor.ch/de/search?text=$it" },
+            "https://www.manor.ch/de/u/sale",
+            P_LINK, stores = true, kind = ShopKind.WARENHAUS, browserSearchOnly = true,
+        ),
+        Shop(
+            "ottos", "Otto's", 0xFFE3000F, listOf("www.ottos.ch", "ottos.ch"),
+            { "https://www.ottos.ch/de/search?text=$it" },
+            "https://www.ottos.ch/de/prospekte",
+            P_LINK, stores = true, kind = ShopKind.WARENHAUS, browserSearchOnly = true,
+        ),
+        Shop(
+            "ikea", "IKEA", 0xFF0058A3, listOf("www.ikea.com"),
+            { "https://www.ikea.com/ch/de/search/?q=$it" },
+            "https://www.ikea.com/ch/de/offers/",
+            Regex("""^/ch/(de|fr|it|en)/p/[^?#]+-\d+/?$"""), stores = true, kind = ShopKind.WARENHAUS, browserSearchOnly = true,
+        ),
+        Shop(
+            "pfister", "Pfister", 0xFF1D1D1B, listOf("www.pfister.ch", "pfister.ch"),
+            { "https://www.pfister.ch/de/suche?q=$it" },
+            "https://www.pfister.ch/de/sale",
+            P_LINK, stores = true, kind = ShopKind.WARENHAUS, browserSearchOnly = true,
+        ),
+        Shop(
+            "conforama", "Conforama", 0xFF0082C3, listOf("www.conforama.ch", "conforama.ch"),
+            { "https://www.conforama.ch/de/search?q=$it" },
+            "https://www.conforama.ch/de/",
+            P_LINK, stores = true, kind = ShopKind.WARENHAUS, browserSearchOnly = true,
+        ),
+        Shop(
+            "decathlon", "Decathlon", 0xFF3643BA, listOf("www.decathlon.ch", "decathlon.ch"),
+            { "https://www.decathlon.ch/de/search?Ntt=$it" },
+            "https://www.decathlon.ch/de/angebote",
+            Regex("""^/(de|fr|it)/p/[^?#]+$"""), stores = true, kind = ShopKind.SPORT,
+        ),
+        Shop(
+            "ochsner", "Ochsner Sport", 0xFFE10019, listOf("www.ochsnersport.ch", "ochsnersport.ch"),
+            { "https://www.ochsnersport.ch/de-ch/search/${path(it)}" },
+            "https://www.ochsnersport.ch/de-ch/c/alle-sale-4171",
+            Regex("""^/(de|fr|it)-ch/p/[^?#]+-\d+$"""), stores = true, kind = ShopKind.SPORT,
         ),
     )
 

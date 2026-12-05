@@ -27,17 +27,27 @@
 | ⚖️ **Preisvergleich** | Derselbe Artikel wird in den anderen Shops gesucht (über EAN, sonst Name). Günstigste Kombination auf einen Blick |
 | 📈 **Preisverlauf** | Diagramm pro Artikel, eine Linie pro Shop, Wunschpreis als Linie, Zeitraum 7 T bis alles |
 | 🔔 **Überwachung** | Prüfung im Hintergrund (stündlich bis täglich), Meldung bei Preissenkung oder erreichtem Wunschpreis |
+| 🏪 **Im Laden abholbar** | Filter *Alle Shops / Im Laden abholbar / Nur online*: Brauchst du etwas sofort, zeigen Suche und Preisvergleich nur Shops mit Filialen |
 | 🏷️ **Aktionen** | Reduzierte Artikel aus deinem Warenkorb und die Aktionsseiten der Shops |
 | 🎨 **4 Designs** | Kontrast, Feuilleton, Magazin, Terminal, jeweils hell und dunkel, gleich wie in allen Pocket-Apps |
 | ⬆️ **Update in der App** | *Einstellungen → Nach Updates suchen* lädt die neue Version direkt herunter |
 
 ## Shops
 
-**Brack · Galaxus · Digitec · Interdiscount · Microspot · MediaMarkt · Fust**, einzeln ein- und ausschaltbar.
+23 Schweizer Shops, einzeln oder pro Gruppe ein- und ausschaltbar (🏪 = Filialen, vor Ort kaufen oder abholen):
 
-> Einige Shops schützen ihre Seiten vor automatischen Abfragen. Dann zeigt die App den Grund an
-> und bietet *Im Browser suchen* an: Link dort teilen, fertig. Fust zeigt Suchtreffer nur im Browser,
-> Produktseiten und Aktionen funktionieren direkt.
+| Gruppe | Shops |
+|---|---|
+| Elektronik & Haushalt | Brack · Galaxus 🏪 · Digitec 🏪 · Interdiscount 🏪 · Microspot 🏪 · MediaMarkt 🏪 · Fust 🏪 · Nettoshop · Conrad |
+| Baumarkt & Garten | Jumbo 🏪 · Hornbach 🏪 · Bauhaus 🏪 · OBI 🏪 · Landi 🏪 · Migros / Do it + Garden 🏪 · Coop Bau+Hobby 🏪 |
+| Warenhaus & Wohnen | Manor 🏪 · Otto's 🏪 · IKEA 🏪 · Pfister 🏪 · Conforama 🏪 |
+| Sport | Decathlon 🏪 · Ochsner Sport 🏪 |
+
+> Viele Shops laden ihre Suchtreffer erst per Script oder schützen sich vor automatischen Abfragen.
+> Dann zeigt die App den Grund an und bietet *Im Browser* an: dort suchen, Link mit *Teilen → PocketActions*
+> übernehmen. Ab dann überwacht die App den Preis wie bei jedem anderen Shop.
+> Der Filter *Im Laden abholbar* richtet sich danach, ob der Shop Filialen hat. Den Lagerbestand
+> einer bestimmten Filiale kann die App nicht abfragen.
 
 ## Designs
 

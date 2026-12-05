@@ -90,6 +90,28 @@ class ParserTest {
         assertTrue(hits.all { it.url.startsWith("https://www.fust.ch/") && "/p/" in it.url && !it.name.isNullOrEmpty() })
     }
 
+    @Test fun shopFilter() {
+        assertEquals(23, Shops.all.size)
+        assertEquals(Shops.all.size, Shops.all.map { it.id }.toSet().size)
+        assertTrue(app.pocketactions.data.ShopFilter.STORE.accepts(Shops.byId("jumbo")!!))
+        assertTrue(!app.pocketactions.data.ShopFilter.STORE.accepts(Shops.byId("brack")!!))
+        assertTrue(app.pocketactions.data.ShopFilter.ONLINE.accepts(Shops.byId("brack")!!))
+        assertEquals("obi", Shops.forUrl("https://www.obi.ch/akkuschrauber/x/p/6184683")?.id)
+        assertTrue(Shops.byId("obi")!!.productLink.matches("/akkuschrauber/lux-tools-20-v-akku-bohrschrauber/p/6184683"))
+        assertTrue(Shops.byId("ochsner")!!.productLink.matches("/de-ch/p/giro-tremor-kinder-velohelm-pink-51878"))
+        assertTrue(Shops.byId("ikea")!!.productLink.matches("/ch/de/p/uppdatera-box-weiss-20546467/"))
+        assertTrue(Shops.byId("manor")!!.productLink.matches("/de/p/10003284464"))
+        assertEquals("https://www.obi.ch/search/akku%20schrauber/", Shops.byId("obi")!!.searchUrl("akku schrauber"))
+    }
+
+    @Test fun settingsEnableNewShops() {
+        val dir = kotlin.io.path.createTempDirectory().toFile()
+        java.io.File(dir, "settings.json").writeText("""{"shops":["brack","galaxus"],"interval":6}""")
+        val st = app.pocketactions.data.Store(dir).loadSettings()
+        assertTrue("brack" in st.enabledShops && "jumbo" in st.enabledShops && "obi" in st.enabledShops)
+        assertTrue("digitec" !in st.enabledShops)   // alter Shop, damals ausgeschaltet
+    }
+
     @Test fun similarity() {
         assertTrue(PriceMonitor.nameSimilarity("Sony WH-1000XM5 Kopfhörer Schwarz", "SONY WH-1000XM5, Over-ear Kopfhörer Bluetooth Schwarz") > 0.55)
         assertTrue(PriceMonitor.nameSimilarity("Sony WH-1000XM5", "Apple AirPods Pro") < 0.2)

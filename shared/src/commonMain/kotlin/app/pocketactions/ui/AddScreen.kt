@@ -112,9 +112,11 @@ private fun SearchTab(a: AppState) {
                 keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); a.search() }),
             )
         }
+        item { ShopFilterChips(a, Modifier.padding(horizontal = 16.dp)) }
         if (a.results.isEmpty()) item {
             Text(
-                "Es wird in allen aktivierten Shops gleichzeitig gesucht. Tippe auf einen Treffer, um ihn in den Warenkorb zu legen – " +
+                "Es wird in allen aktivierten Shops gleichzeitig gesucht (\"Im Laden abholbar\": nur Shops mit Filialen, zum Kaufen vor Ort " +
+                    "oder Abholen). Tippe auf einen Treffer, um ihn in den Warenkorb zu legen – " +
                     "PocketActions sucht danach automatisch die Preise in den anderen Shops.",
                 textAlign = TextAlign.Center, color = cs.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
             )
@@ -122,12 +124,12 @@ private fun SearchTab(a: AppState) {
         for (r in a.results) {
             item(key = "h-" + r.shop.id) {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ShopTag(r.shop.id)
+                    ShopTagWithStore(r.shop.id)
                     Spacer(Modifier.size(8.dp))
                     if (r.loading) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
                     r.error?.let { e ->
                         Text(e, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        if (e != AppState.NO_HITS) TextButton(onClick = { open(r.shop.searchUrl(a.lastQuery)) }) {
+                        TextButton(onClick = { open(r.shop.searchUrl(a.lastQuery)) }) {
                             Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(16.dp)); Spacer(Modifier.size(4.dp)); Text("Im Browser", maxLines = 1, softWrap = false)
                         }
                     }

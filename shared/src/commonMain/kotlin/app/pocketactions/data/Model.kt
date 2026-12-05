@@ -66,6 +66,8 @@ data class Settings(
     val dropPercent: Int = 3,
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val style: ThemeStyle = ThemeStyle.KONTRAST,
+    /** Suche und Preisvergleich: alle Shops, nur solche mit Filiale (abholen/vor Ort) oder nur Online-Shops. */
+    val filter: ShopFilter = ShopFilter.ALL,
 )
 
 class ScrapeException(message: String, val blocked: Boolean = false) : Exception(message)
