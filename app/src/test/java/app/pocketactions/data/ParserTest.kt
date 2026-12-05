@@ -73,6 +73,23 @@ class ParserTest {
         assertTrue(hits.count { !it.name.isNullOrEmpty() } >= 3)
     }
 
+    @Test fun fust() {
+        val shop = Shops.byId("fust")!!
+        assertEquals("fust", Shops.forUrl("https://www.fust.ch/haushalt/x/bosch-wan282f4ch-/p/10817140")?.id)
+        assertTrue(shop.productLink.matches("/handy-pc-tablet/pc-zubehoer-computer-zubehoer/computer-maus-presenter/logitech-mx-anywhere-3s-graphite-/p/10772302"))
+        val p = Scraper.parseProductPage(page("fust_product.html"), "https://www.fust.ch/handy-pc-tablet/pc-zubehoer-computer-zubehoer/computer-maus-presenter/logitech-mx-anywhere-3s-graphite-/p/10772302")
+        println(p)
+        assertEquals("Logitech MX Anywhere 3S Graphite", p.name)
+        assertEquals(54.95, p.price!!, 0.001)
+        assertEquals("5099206111721", p.gtin)
+        assertTrue(p.available)
+        assertTrue(p.imageUrl!!.startsWith("https://www.fust.ch/"))
+        val hits = Scraper.parseListingPage(page("fust_deals.html"), shop, 30)
+        hits.forEach(::println)
+        assertTrue(hits.size >= 5)
+        assertTrue(hits.all { it.url.startsWith("https://www.fust.ch/") && "/p/" in it.url && !it.name.isNullOrEmpty() })
+    }
+
     @Test fun similarity() {
         assertTrue(PriceMonitor.nameSimilarity("Sony WH-1000XM5 Kopfhörer Schwarz", "SONY WH-1000XM5, Over-ear Kopfhörer Bluetooth Schwarz") > 0.55)
         assertTrue(PriceMonitor.nameSimilarity("Sony WH-1000XM5", "Apple AirPods Pro") < 0.2)

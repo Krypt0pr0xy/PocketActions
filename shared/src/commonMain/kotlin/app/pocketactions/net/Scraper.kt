@@ -39,7 +39,11 @@ class Scraper(private val fetcher: (String) -> Http.Response = { Http.get(it) })
         return p
     }
 
-    fun search(shop: Shop, query: String, limit: Int = 8): List<SearchHit> = parseListingPage(fetch(shop.searchUrl(query)), shop, limit)
+    fun search(shop: Shop, query: String, limit: Int = 8): List<SearchHit> {
+        if (shop.browserSearchOnly) throw ScrapeException("${shop.name} zeigt Suchtreffer nur im Browser. Dort suchen und den Link teilen.")
+        return parseListingPage(fetch(shop.searchUrl(query)), shop, limit)
+    }
+
 
     fun deals(shop: Shop, limit: Int = 30): List<SearchHit> = parseListingPage(fetch(shop.dealsUrl), shop, limit)
 
@@ -133,7 +137,7 @@ class Scraper(private val fetcher: (String) -> Http.Response = { Http.get(it) })
             return null
         }
 
-        private val TITLE_SUFFIX = Regex("""\s*[|–-]\s*(MediaMarkt|Brack\.ch|BRACK\.CH|Galaxus|Digitec|Interdiscount|microspot\.ch|Microspot).*$""", RegexOption.IGNORE_CASE)
+        private val TITLE_SUFFIX = Regex("""\s*[|–-]\s*(MediaMarkt|Brack\.ch|BRACK\.CH|Galaxus|Digitec|Interdiscount|microspot\.ch|Microspot|Fust).*$""", RegexOption.IGNORE_CASE)
 
         fun parseProductPage(body: String, url: String): ScrapedProduct {
             val doc = Ksoup.parse(html = body, baseUri = url)

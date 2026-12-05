@@ -15,6 +15,8 @@ class Shop(
     private val search: (String) -> String,
     val dealsUrl: String,
     val productLink: Regex,
+    /** Suchtreffer lädt der Shop erst per Script: in der App nicht abrufbar, nur „Im Browser“. */
+    val browserSearchOnly: Boolean = false,
 ) {
     val baseUrl get() = "https://${hosts.first()}"
     fun searchUrl(query: String) = search(Fmt.encode(query))
@@ -58,6 +60,13 @@ object Shops {
             { "https://www.mediamarkt.ch/de/search.html?query=$it" },
             "https://www.mediamarkt.ch/de/promo-list/show_all?query=show_all",
             Regex("""^/(de|fr|it)/product/_[^?#]+\.html$"""),
+        ),
+        Shop(
+            "fust", "Fust", 0xFFE2001A, listOf("www.fust.ch", "fust.ch"),
+            { "https://www.fust.ch/search?q=$it" },
+            "https://www.fust.ch/promos/aktionen",
+            Regex("""^(/[a-z0-9\-]+)+/p/\d{6,}$"""),
+            browserSearchOnly = true,
         ),
     )
 

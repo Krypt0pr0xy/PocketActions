@@ -1,45 +1,75 @@
-# PocketActions
+<p align="center">
+  <img src="docs/icon.png" width="96" alt="PocketActions-Icon">
+</p>
 
-Preisvergleich, Preisverlauf und Aktionen für Schweizer Online-Shops – in Kotlin
-(Compose Multiplatform: Android jetzt, iPhone mit demselben Code in `shared/`).
+<h1 align="center">PocketActions</h1>
+
+<p align="center">
+  <b>Preisvergleich, Preisverlauf und Aktionen für Schweizer Online-Shops.</b><br>
+  Kein Konto, kein Server: Alles läuft und bleibt auf deinem Handy.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Krypt0pr0xy/PocketActions/raw/apk/PocketActions.apk"><img src="https://img.shields.io/badge/Download-APK-2EA66F?style=for-the-badge&logo=android&logoColor=white" alt="APK herunterladen"></a>
+  <img src="https://img.shields.io/badge/Android-9%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 9+">
+  <img src="https://img.shields.io/badge/Kotlin-Compose%20Multiplatform-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin">
+</p>
+
+<p align="center">
+  <img src="docs/screens.png" alt="Warenkorb, Artikel mit Preisverlauf, Suche, Aktionen und Einstellungen">
+</p>
 
 ## Funktionen
-- **Distributoren wählbar**: Brack, Galaxus, Digitec, Interdiscount, Microspot, MediaMarkt
-  (Einstellungen → an/aus). Weitere Shops: ein Eintrag in `lib/shops.dart`.
-- **Imaginärer Warenkorb**: Artikel per Suche (alle Shops gleichzeitig), per Link oder über
-  „Teilen → PocketActions“ aus der Shop-App/dem Browser hinzufügen.
-- **Preisvergleich**: derselbe Artikel wird automatisch in den anderen Shops gesucht
-  (über EAN, sonst Name). Günstigste Kombination und „alles bei einem Shop“-Summe.
-- **Preishistorie**: Diagramm pro Artikel, eine Linie pro Shop, Zeitraum 7T/30T/90T/1J/Alle.
-- **Ständige Überwachung**: Hintergrundprüfung (WorkManager, 1–24 h), Benachrichtigung bei
-  Preissenkung oder erreichtem Wunschpreis.
-- **Aktionen**: reduzierte Artikel im Warenkorb (Streichpreis oder ≥5 % unter 30-Tage-Schnitt)
-  und die Aktions-/Tagesangebotsseiten der Shops.
-- **Demo-Daten** (Einstellungen) zum Ausprobieren ohne Internet.
 
-## Update direkt aus der App
-Einstellungen → App → „Nach Updates suchen“ (zusätzlich stille Prüfung beim Start).
-Die App liest `version.json` auf dem Branch `apk`, lädt die APK, prüft SHA-256 und
-öffnet den Android-Installer. Veröffentlichen: `scripts/publish-apk.sh`
-(baut, pusht auf `apk`). Voraussetzung: Repo bzw. Branch `apk` öffentlich lesbar.
-Download: https://github.com/Krypt0pr0xy/PocketActions/raw/apk/PocketActions.apk
+| | |
+|---|---|
+| 🛒 **Imaginärer Warenkorb** | Artikel per Suche (alle Shops gleichzeitig), per Link oder über *Teilen → PocketActions* aus Shop-App oder Browser |
+| ⚖️ **Preisvergleich** | Derselbe Artikel wird in den anderen Shops gesucht (über EAN, sonst Name). Günstigste Kombination auf einen Blick |
+| 📈 **Preisverlauf** | Diagramm pro Artikel, eine Linie pro Shop, Wunschpreis als Linie, Zeitraum 7 T bis alles |
+| 🔔 **Überwachung** | Prüfung im Hintergrund (stündlich bis täglich), Meldung bei Preissenkung oder erreichtem Wunschpreis |
+| 🏷️ **Aktionen** | Reduzierte Artikel aus deinem Warenkorb und die Aktionsseiten der Shops |
+| 🎨 **4 Designs** | Kontrast, Feuilleton, Magazin, Terminal, jeweils hell und dunkel, gleich wie in allen Pocket-Apps |
+| ⬆️ **Update in der App** | *Einstellungen → Nach Updates suchen* lädt die neue Version direkt herunter |
+
+## Shops
+
+**Brack · Galaxus · Digitec · Interdiscount · Microspot · MediaMarkt · Fust**, einzeln ein- und ausschaltbar.
+
+> Einige Shops schützen ihre Seiten vor automatischen Abfragen. Dann zeigt die App den Grund an
+> und bietet *Im Browser suchen* an: Link dort teilen, fertig. Fust zeigt Suchtreffer nur im Browser,
+> Produktseiten und Aktionen funktionieren direkt.
+
+## Designs
+
+<p align="center">
+  <img src="docs/themes.png" alt="Die vier Designs in hell und dunkel">
+</p>
+
+## Installation
+
+1. [**PocketActions.apk**](https://github.com/Krypt0pr0xy/PocketActions/raw/apk/PocketActions.apk) auf dem Handy herunterladen und öffnen.
+2. Falls gefragt: *Installation aus unbekannten Quellen* erlauben.
+3. Spätere Versionen bietet die App selbst an.
 
 ## Funktionsweise
-Kein Server nötig: Die App liest die öffentlich sichtbaren Preise direkt auf dem Gerät aus
-(schema.org JSON-LD, Meta-Tags als Fallback) und speichert alles lokal.
 
-## Bauen
+Die App liest die öffentlich sichtbaren Preise direkt auf dem Gerät aus (schema.org JSON-LD,
+Meta-Tags als Fallback) und speichert alles lokal. Es gibt keine Werbung, kein Tracking und kein Konto.
+
+## Für Entwickler
+
 ```bash
 ./gradlew :app:testDebugUnitTest      # Parser- und UI-Tests (Screenshots in app/build/screens)
 ./gradlew :app:assembleRelease        # -> app/build/outputs/apk/release/app-release.apk
-scripts/publish-apk.sh                # bauen + auf Branch apk veröffentlichen
+scripts/publish-apk.sh                # bauen und auf Branch apk veröffentlichen (version.json fürs Update)
 ```
 
-## Struktur
 ```
 app/      Android: MainActivity, Hintergrundprüfung (WorkManager), Tests
-shared/   gemeinsamer Code (Android + iOS)
+shared/   gemeinsamer Code für Android und iPhone (Compose Multiplatform)
   data/   Shops, Modell, Speicher, Preisüberwachung, Demo-Daten
-  net/    HTTP & Scraper (JSON-LD, Listen)
-  ui/     Warenkorb, Artikel (Diagramm), Hinzufügen, Aktionen, Einstellungen, Update
+  net/    HTTP und Scraper (JSON-LD, Listen)
+  ui/     Warenkorb, Artikel, Hinzufügen, Aktionen, Einstellungen, Update
 ```
+
+Neuer Shop: ein Eintrag in `shared/src/commonMain/kotlin/app/pocketactions/data/Shops.kt`.

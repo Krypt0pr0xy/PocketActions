@@ -18,7 +18,11 @@ class LiveTest {
             r.getOrNull()?.firstOrNull()?.let { h ->
                 println("  PRODUKT: " + runCatching { s.scrapeProduct(h.url) }.fold({ it.toString() }, { "FEHLER ${it.message}" }))
             }
-            println("DEALS ${shop.name}: " + runCatching { s.deals(shop, 5) }.fold({ "${it.size} Treffer" }, { "FEHLER ${it.message}" }))
+            val d = runCatching { s.deals(shop, 5) }
+            println("DEALS ${shop.name}: " + d.fold({ "${it.size} Treffer" }, { "FEHLER ${it.message}" }))
+            d.getOrNull()?.firstOrNull()?.let { h ->
+                println("  AKTIONS-PRODUKT: " + runCatching { s.scrapeProduct(h.url) }.fold({ it.toString().take(300) }, { "FEHLER ${it.message}" }))
+            }
         }
     }
 }
