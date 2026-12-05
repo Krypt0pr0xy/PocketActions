@@ -1,10 +1,9 @@
-.dart_tool/
-.packages
+.gradle/
+.kotlin/
 build/
-.flutter-plugins
-.flutter-plugins-dependencies
+local.properties
+keystore.properties
+*.jks
 .idea/
 *.iml
-.venv/
-pubspec.lock.bak
-PocketActions.apk
+*.apk

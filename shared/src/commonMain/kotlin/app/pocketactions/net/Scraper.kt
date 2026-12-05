@@ -1,0 +1,225 @@
+package app.pocketactions.net
+
+import app.pocketactions.Fmt
+import app.pocketactions.data.ScrapeException
+import app.pocketactions.data.ScrapedProduct
+import app.pocketactions.data.SearchHit
+import app.pocketactions.data.Shop
+import com.fleeksoft.ksoup.Ksoup
+import com.fleeksoft.ksoup.nodes.Document
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
+
+/**
+ * Liest öffentlich sichtbare Preise direkt aus den Shop-Seiten: schema.org JSON-LD,
+ * Meta-Tags als Fallback. Netzwerk austauschbar für Tests ([fetcher]).
+ */
+class Scraper(private val fetcher: (String) -> Http.Response = { Http.get(it) }) {
+
+    fun fetch(url: String): String {
+        val r = try {
+            fetcher(url)
+        } catch (e: Exception) {
+            val msg = e.message ?: e::class.simpleName ?: "Fehler"
+            throw ScrapeException(if (msg.contains("timed out", true) || msg.contains("timeout", true)) "Zeitüberschreitung" else "Netzwerkfehler: $msg")
+        }
+        if (r.code == 403 || r.code == 429 || r.code == 503) throw ScrapeException("Shop blockiert die Anfrage (HTTP ${r.code})", blocked = true)
+        if (r.code >= 400) throw ScrapeException("HTTP ${r.code}")
+        return r.text()
+    }
+
+    fun scrapeProduct(url: String): ScrapedProduct {
+        val p = parseProductPage(fetch(url), url)
+        if (p.price == null && p.name == null) throw ScrapeException("Keine Produktdaten gefunden")
+        return p
+    }
+
+    fun search(shop: Shop, query: String, limit: Int = 8): List<SearchHit> = parseListingPage(fetch(shop.searchUrl(query)), shop, limit)
+
+    fun deals(shop: Shop, limit: Int = 30): List<SearchHit> = parseListingPage(fetch(shop.dealsUrl), shop, limit)
+
+    companion object {
+        private val json = Json { isLenient = true; ignoreUnknownKeys = true }
+
+        /** "749", "1'299.90", "CHF 1 299.–", "12,50" -> Zahl. */
+        fun parsePrice(v: Any?): Double? {
+            when (v) {
+                null -> return null
+                is Number -> return v.toDouble().takeIf { it > 0 }
+                is JsonPrimitive -> return if (v is JsonNull) null else parsePrice(v.doubleOrNull ?: v.content)
+            }
+            var s = v.toString().trim()
+            if (s.isEmpty()) return null
+            s = s.replace(Regex("[A-Za-z\\s   ]"), "")
+                .replace("'", "").replace("’", "")
+                .replace(Regex("[.,][-–—]+$"), "")
+                .replace(Regex("[-–—]+$"), "")
+            if (s.contains(',') && s.contains('.')) {
+                s = if (s.lastIndexOf(',') > s.lastIndexOf('.')) s.replace(".", "").replace(',', '.') else s.replace(",", "")
+            } else if (s.contains(',')) {
+                s = s.replace(',', '.')
+            }
+            val m = Regex("""\d+(\.\d+)?""").find(s) ?: return null
+            return m.value.toDoubleOrNull()?.takeIf { it > 0 }
+        }
+
+        private fun jsonLd(doc: Document): List<JsonElement> =
+            doc.select("script[type=application/ld+json]").mapNotNull { runCatching { json.parseToJsonElement(it.data().trim()) }.getOrNull() }
+
+        private fun hasType(o: JsonObject, types: Set<String>): Boolean = when (val t = o["@type"]) {
+            is JsonPrimitive -> t.content in types
+            is JsonArray -> t.any { it is JsonPrimitive && it.content in types }
+            else -> false
+        }
+
+        /** Erster Product-Knoten (Breitensuche, auch in @graph, mainEntity …). */
+        fun findProductNode(root: JsonElement): JsonObject? {
+            val queue = ArrayDeque<JsonElement>().apply { add(root) }
+            var guard = 0
+            while (queue.isNotEmpty() && guard++ < 5000) {
+                when (val n = queue.removeFirst()) {
+                    is JsonObject -> {
+                        if (hasType(n, setOf("Product", "ProductGroup", "IndividualProduct"))) return n
+                        for ((k, v) in n) if (k != "review" && k != "addOn" && (v is JsonObject || v is JsonArray)) queue.add(v)
+                    }
+                    is JsonArray -> queue.addAll(n)
+                    else -> {}
+                }
+            }
+            return null
+        }
+
+        private fun str(v: JsonElement?): String? = when (v) {
+            null, is JsonNull -> null
+            is JsonPrimitive -> v.content.trim().ifEmpty { null }
+            is JsonArray -> v.firstOrNull()?.let(::str)
+            is JsonObject -> str(v["url"] ?: v["contentUrl"] ?: v["name"] ?: v["@id"])
+        }
+
+        private class OfferInfo(var price: Double? = null, var regular: Double? = null, var available: Boolean = true)
+
+        private fun readOffers(offers: JsonElement?): OfferInfo {
+            val info = OfferInfo()
+            val o: JsonObject = when (offers) {
+                is JsonArray -> offers.filterIsInstance<JsonObject>().minByOrNull { parsePrice(it["price"]) ?: 1e12 }
+                is JsonObject -> offers
+                else -> null
+            } ?: return info
+            info.price = parsePrice(o["price"]) ?: parsePrice(o["lowPrice"])
+            val specs = when (val s = o["priceSpecification"]) { is JsonArray -> s.filterIsInstance<JsonObject>(); is JsonObject -> listOf(s); else -> emptyList() }
+            for (s in specs) {
+                val type = str(s["priceType"]) ?: ""
+                val p = parsePrice(s["price"]) ?: continue
+                if (type.contains("Strikethrough") || type.contains("ListPrice") || type.contains("MSRP")) info.regular = p
+                else if (info.price == null) info.price = p
+            }
+            val avail = str(o["availability"]) ?: ""
+            if (avail.contains("OutOfStock") || avail.contains("Discontinued") || avail.contains("SoldOut")) info.available = false
+            if (info.regular != null && info.price != null && info.regular!! <= info.price!!) info.regular = null
+            return info
+        }
+
+        private fun meta(doc: Document, keys: List<String>): String? {
+            for (k in keys) {
+                val el = doc.selectFirst("meta[property=\"$k\"]") ?: doc.selectFirst("meta[name=\"$k\"]") ?: doc.selectFirst("meta[itemprop=\"$k\"]")
+                val c = el?.attr("content")?.trim()
+                if (!c.isNullOrEmpty()) return c
+            }
+            return null
+        }
+
+        private val TITLE_SUFFIX = Regex("""\s*[|–-]\s*(MediaMarkt|Brack\.ch|BRACK\.CH|Galaxus|Digitec|Interdiscount|microspot\.ch|Microspot).*$""", RegexOption.IGNORE_CASE)
+
+        fun parseProductPage(body: String, url: String): ScrapedProduct {
+            val doc = Ksoup.parse(html = body, baseUri = url)
+            var name: String? = null; var image: String? = null; var gtin: String? = null
+            var price: Double? = null; var regular: Double? = null; var available = true
+            for (block in jsonLd(doc)) {
+                val p = findProductNode(block) ?: continue
+                name = name ?: str(p["name"])
+                image = image ?: str(p["image"])
+                gtin = gtin ?: str(p["gtin13"] ?: p["gtin"] ?: p["gtin14"] ?: p["gtin12"] ?: p["gtin8"] ?: p["ean"])
+                var info = readOffers(p["offers"])
+                val variants = (p["hasVariant"] as? JsonArray)?.filterIsInstance<JsonObject>()
+                if (info.price == null && !variants.isNullOrEmpty()) {
+                    // ProductGroup ohne eigenen Preis: Variante mit passender URL oder erste
+                    val match = variants.firstOrNull { str(it["url"]) == url } ?: variants.first()
+                    info = readOffers(match["offers"])
+                    gtin = gtin ?: str(match["gtin13"] ?: match["gtin"])
+                }
+                price = price ?: info.price
+                regular = regular ?: info.regular
+                if (!info.available) available = false
+                if (price != null) break
+            }
+            name = name ?: meta(doc, listOf("og:title", "twitter:title")) ?: doc.selectFirst("h1")?.text()?.trim()
+            image = image ?: meta(doc, listOf("og:image", "twitter:image"))
+            price = price ?: parsePrice(meta(doc, listOf("product:price:amount", "og:price:amount", "price")))
+            if (price == null) {
+                val el = doc.selectFirst("[itemprop=price]")
+                price = parsePrice(el?.attr("content")?.ifEmpty { null } ?: el?.text())
+            }
+            gtin = gtin?.replace(Regex("\\D"), "")?.ifEmpty { null }
+            return ScrapedProduct(
+                url = url,
+                name = name?.replace(TITLE_SUFFIX, "")?.trim(),
+                imageUrl = image?.let { Fmt.resolve(url, it) },
+                gtin = gtin, price = price, regularPrice = regular, available = available,
+            )
+        }
+
+        private fun key(url: String) = ((Fmt.host(url) ?: "") + Fmt.path(url)).lowercase()
+
+        /** Such-/Aktionsseiten: zuerst JSON-LD ItemList, danach Links, die wie Produkt-Links aussehen. */
+        fun parseListingPage(body: String, shop: Shop, limit: Int = 30): List<SearchHit> {
+            val doc = Ksoup.parse(html = body, baseUri = shop.baseUrl)
+            val hits = LinkedHashMap<String, SearchHit>()
+
+            for (block in jsonLd(doc)) {
+                val lists = ArrayList<JsonObject>()
+                fun collect(n: JsonElement) {
+                    when (n) {
+                        is JsonObject -> { if (hasType(n, setOf("ItemList"))) lists += n; n.values.forEach(::collect) }
+                        is JsonArray -> n.forEach(::collect)
+                        else -> {}
+                    }
+                }
+                collect(block)
+                for (l in lists) {
+                    val items = l["itemListElement"] as? JsonArray ?: continue
+                    for (it in items.filterIsInstance<JsonObject>()) {
+                        val item = it["item"] as? JsonObject ?: it
+                        val url = str(item["url"] ?: it["url"]) ?: continue
+                        val abs = Fmt.resolve(shop.baseUrl, url)
+                        val info = readOffers(item["offers"])
+                        hits[key(abs)] = SearchHit(shop.id, abs, str(item["name"]), str(item["image"])?.let { u -> Fmt.resolve(shop.baseUrl, u) }, info.price, info.regular)
+                    }
+                }
+            }
+
+            for (a in doc.select("a[href]")) {
+                if (hits.size >= limit) break
+                val abs = Fmt.resolve(shop.baseUrl, a.attr("href"))
+                if (!shop.matches(abs) || !shop.productLink.matches(Fmt.path(abs))) continue
+                val k = key(abs)
+                val img = a.selectFirst("img")
+                val imgSrc = (img?.attr("src")?.ifEmpty { null } ?: img?.attr("data-src")?.ifEmpty { null })?.let { Fmt.resolve(shop.baseUrl, it) }
+                val title = (a.attr("title").ifEmpty { null } ?: a.attr("aria-label").ifEmpty { null } ?: img?.attr("alt")?.ifEmpty { null } ?: a.text())
+                    .replace(Regex("\\s+"), " ").trim()
+                val existing = hits[k]
+                if (existing != null) {
+                    if (existing.name.isNullOrEmpty() && title.isNotEmpty()) hits[k] = existing.copy(name = title, imageUrl = existing.imageUrl ?: imgSrc)
+                    continue
+                }
+                val clean = abs.substringBefore('?').substringBefore('#')
+                hits[k] = SearchHit(shop.id, clean, title.ifEmpty { null }, imgSrc)
+            }
+            return hits.values.take(limit)
+        }
+    }
+}

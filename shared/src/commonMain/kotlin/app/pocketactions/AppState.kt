@@ -1,0 +1,337 @@
+package app.pocketactions
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.pocketactions.data.Note
+import app.pocketactions.data.Offer
+import app.pocketactions.data.PriceMonitor
+import app.pocketactions.data.PricePoint
+import app.pocketactions.data.Product
+import app.pocketactions.data.SearchHit
+import app.pocketactions.data.Settings
+import app.pocketactions.data.Shop
+import app.pocketactions.data.Shops
+import app.pocketactions.data.Store
+import app.pocketactions.data.loadDemoData
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class Tab(val label: String) { BASKET("Warenkorb"), DEALS("Aktionen"), SETTINGS("Einstellungen") }
+
+enum class Screen { MAIN, PRODUCT, ADD }
+
+/** Zeitraum im Preisverlauf. */
+enum class Range(val label: String, val days: Int?) { WEEK("7T", 7), MONTH("30T", 30), QUARTER("90T", 90), YEAR("1J", 365), ALL("Alle", null) }
+
+class BasketItem(val product: Product, val offers: List<Offer>, val priceWeekAgo: Double?) {
+    val best get() = PriceMonitor.best(offers)
+
+    /** Veränderung des Bestpreises gegenüber vor 7 Tagen (%). */
+    val weekChange: Double?
+        get() {
+            val b = best?.price ?: return null
+            val old = priceWeekAgo ?: return null
+            return if (old == 0.0) null else (b - old) / old * 100
+        }
+}
+
+class ProductDetail(val product: Product, val offers: List<Offer>, val history: List<PricePoint>, val lowest: Double?)
+
+class ShopResult(val shop: Shop) {
+    var hits by mutableStateOf<List<SearchHit>>(emptyList())
+    var error by mutableStateOf<String?>(null)
+    var loading by mutableStateOf(true)
+}
+
+class BasketDeal(val product: Product, val offer: Offer, val reason: String, val percent: Double?)
+
+/** Zustand der App; alle Arbeit läuft in [scope]. */
+class AppState(val store: Store, private val scope: CoroutineScope, val monitor: PriceMonitor = PriceMonitor(store)) {
+    var settings by mutableStateOf(store.loadSettings()); private set
+    var tab by mutableStateOf(Tab.BASKET)
+    var screen by mutableStateOf(Screen.MAIN); private set
+    var message by mutableStateOf<String?>(null)
+
+    /** Plattform: Hintergrundprüfung planen, Benachrichtigungen anzeigen, Links öffnen. */
+    var onSettingsChanged: (Settings) -> Unit = {}
+    var onNotes: (List<Note>) -> Unit = {}
+
+    // Warenkorb
+    var items by mutableStateOf<List<BasketItem>>(emptyList()); private set
+    var loaded by mutableStateOf(false); private set
+    var refreshing by mutableStateOf(false); private set
+
+    // Artikel
+    var detail by mutableStateOf<ProductDetail?>(null); private set
+    var range by mutableStateOf(Range.QUARTER)
+    var busy by mutableStateOf(false); private set
+
+    // Hinzufügen
+    var query by mutableStateOf("")
+    var lastQuery by mutableStateOf(""); private set
+    val results = mutableStateListOf<ShopResult>()
+    var urlText by mutableStateOf("")
+    var addStatus by mutableStateOf<String?>(null); private set
+    var addTab by mutableStateOf(0)
+
+    // Aktionen
+    var basketDeals by mutableStateOf<List<BasketDeal>>(emptyList()); private set
+    var dealShop by mutableStateOf<String?>(null); private set
+    val dealHits = mutableStateMapOf<String, List<SearchHit>>()
+    val dealErrors = mutableStateMapOf<String, String>()
+    var dealsLoading by mutableStateOf(false); private set
+    val adding = mutableStateMapOf<String, Boolean>()
+
+    val enabledShops: List<Shop> get() = Shops.all.filter { it.id in settings.enabledShops }
+
+    fun start() {
+        reload()
+        loadDeals()
+    }
+
+    private fun say(t: String) { message = t }
+
+    private fun launchSafe(block: suspend () -> Unit) = scope.launch {
+        try { block() } catch (e: Exception) { say(e.message ?: e.toString()) }
+    }
+
+    // --- Navigation -------------------------------------------------------------
+    fun selectTab(t: Tab) {
+        tab = t
+        if (t == Tab.BASKET) reload()
+        if (t == Tab.DEALS) loadBasketDeals()
+    }
+
+    fun back() {
+        when (screen) {
+            Screen.MAIN -> {}
+            else -> { screen = Screen.MAIN; detail = null; reload() }
+        }
+    }
+
+    fun openProduct(id: Long) {
+        screen = Screen.PRODUCT
+        range = Range.QUARTER
+        loadDetail(id)
+    }
+
+    fun openAdd() {
+        results.clear(); query = ""; lastQuery = ""; urlText = ""; addStatus = null; addTab = 0
+        screen = Screen.ADD
+    }
+
+    // --- Warenkorb --------------------------------------------------------------
+    fun reload() = launchSafe {
+        val products = store.products()
+        val all = store.offers()
+        val weekAgo = nowMillis() - 7 * DAY
+        items = products.map { p ->
+            val hist = store.history(p.id, since = weekAgo - 3 * DAY)
+            val perShop = HashMap<String, Double>()
+            for (h in hist) if (h.time < weekAgo) perShop[h.shopId] = h.price
+            BasketItem(p, all.filter { it.productId == p.id }, perShop.values.minOrNull())
+        }
+        loaded = true
+    }
+
+    fun refreshAll() = launchSafe {
+        if (refreshing) return@launchSafe
+        refreshing = true
+        try {
+            val r = monitor.refreshAll(settings)
+            if (settings.notifications) onNotes(r.notes)
+            say("${r.checked} Preise geprüft" + (if (r.failed > 0) ", ${r.failed} fehlgeschlagen" else "") + (if (r.drops > 0) ", ${r.drops} Preissenkung(en)!" else ""))
+        } finally {
+            refreshing = false
+            reload()
+        }
+    }
+
+    // --- Artikel ----------------------------------------------------------------
+    private fun loadDetail(id: Long) = launchSafe {
+        val p = store.product(id) ?: run { back(); return@launchSafe }
+        detail = ProductDetail(p, store.offers(id).sortedBy { it.price ?: 1e12 }, store.history(id), store.lowestEver(id))
+    }
+
+    private fun withBusy(block: suspend (Product) -> Unit) = launchSafe {
+        val p = detail?.product ?: return@launchSafe
+        busy = true
+        try { block(p) } finally { busy = false; loadDetail(p.id) }
+    }
+
+    fun refreshProduct() = withBusy { p ->
+        val r = monitor.refreshProduct(p, settings)
+        if (settings.notifications) onNotes(r.notes)
+        say(if (r.failed > 0) "${r.failed} von ${r.checked} Shops nicht erreichbar" else "${r.checked} Preise geprüft")
+    }
+
+    fun discover() = withBusy { p ->
+        val n = monitor.discoverOffers(p, settings.enabledShops)
+        say(if (n == 0) "Keine weiteren Angebote gefunden" else "$n weitere(s) Angebot(e) gefunden")
+    }
+
+    fun setTarget(target: Double?, qty: Int) = withBusy { p ->
+        store.updateProduct(p.copy(targetPrice = target, quantity = qty.coerceAtLeast(1)))
+    }
+
+    fun deleteProduct() = launchSafe {
+        val p = detail?.product ?: return@launchSafe
+        store.deleteProduct(p.id)
+        back()
+    }
+
+    fun deleteOffer(o: Offer) = withBusy { store.deleteOffer(o.productId, o.shopId) }
+
+    /** Punkte im gewählten Zeitraum; der letzte Punkt davor wird an den Rand gesetzt. */
+    fun visibleHistory(d: ProductDetail): List<PricePoint> {
+        val days = range.days ?: return d.history
+        val since = nowMillis() - days * DAY
+        val before = HashMap<String, PricePoint>()
+        val result = ArrayList<PricePoint>()
+        for (h in d.history) if (h.time < since) before[h.shopId] = h else result += h
+        return before.values.map { it.copy(time = since) } + result
+    }
+
+    // --- Hinzufügen -------------------------------------------------------------
+    fun search() = launchSafe {
+        val q = query.trim()
+        if (q.isEmpty()) return@launchSafe
+        lastQuery = q
+        val list = enabledShops.map { ShopResult(it) }
+        results.clear(); results.addAll(list)
+        list.map { r ->
+            scope.async {
+                try {
+                    r.hits = withContext(ioDispatcher) { monitor.scraper.search(r.shop, q, 6) }
+                    if (r.hits.isEmpty()) r.error = NO_HITS
+                } catch (e: Exception) {
+                    r.error = e.message ?: e.toString()
+                }
+                r.loading = false
+            }
+        }.awaitAll()
+    }
+
+    fun addHit(h: SearchHit) = runAdd { monitor.addFromHit(h) }
+
+    fun addUrl() {
+        val t = urlText.trim()
+        if (t.isNotEmpty()) runAdd { monitor.addFromUrl(t) }
+    }
+
+    private fun runAdd(add: suspend () -> Long) = scope.launch {
+        if (addStatus != null) return@launch
+        addStatus = "Artikel wird gelesen …"
+        try {
+            val id = add()
+            addStatus = "Suche denselben Artikel in weiteren Shops …"
+            store.product(id)?.let { monitor.discoverOffers(it, settings.enabledShops) }
+            addStatus = null
+            screen = Screen.MAIN
+            tab = Tab.BASKET
+            reload()
+            say("Zum Warenkorb hinzugefügt")
+        } catch (e: Exception) {
+            addStatus = null
+            say(e.message ?: e.toString())
+        }
+    }
+
+    /** Geteilter Link aus einer Shop-App / dem Browser. */
+    fun handleShared(text: String) {
+        screen = Screen.MAIN
+        tab = Tab.BASKET
+        say("Artikel wird hinzugefügt …")
+        launchSafe {
+            val id = monitor.addFromUrl(text)
+            reload()
+            say("Hinzugefügt – suche in anderen Shops …")
+            store.product(id)?.let { monitor.discoverOffers(it, settings.enabledShops) }
+            reload()
+            say("Zum Warenkorb hinzugefügt")
+        }
+    }
+
+    // --- Aktionen ---------------------------------------------------------------
+    fun loadDeals() {
+        loadBasketDeals()
+        val first = enabledShops.firstOrNull()?.id
+        if (dealShop == null || dealShop !in settings.enabledShops) dealShop = null
+        (dealShop ?: first)?.let { selectDealShop(it) }
+    }
+
+    fun loadBasketDeals() = launchSafe {
+        val since = nowMillis() - 30 * DAY
+        val deals = ArrayList<BasketDeal>()
+        for (p in store.products()) {
+            val hist = store.history(p.id, since)
+            for (o in store.offers(p.id).filter { it.price != null && it.available }) {
+                if (o.isOnSale) {
+                    deals += BasketDeal(p, o, "Aktion statt ${Fmt.chf(o.regularPrice!!)}", o.discountPercent)
+                    continue
+                }
+                val sh = hist.filter { it.shopId == o.shopId }.map { it.price }
+                if (sh.size < 2) continue
+                val drop = (1 - o.price!! / sh.average()) * 100
+                if (drop >= 5) deals += BasketDeal(p, o, "${Fmt.percent(drop, 0)}% unter 30-Tage-Schnitt", drop)
+            }
+        }
+        basketDeals = deals.sortedByDescending { it.percent ?: 0.0 }
+    }
+
+    fun selectDealShop(id: String, force: Boolean = false) = launchSafe {
+        dealShop = id
+        if (force) { dealHits.remove(id); dealErrors.remove(id) }
+        if (dealHits.containsKey(id) || (dealErrors.containsKey(id) && !force)) return@launchSafe
+        dealsLoading = true
+        try {
+            val hits = withContext(ioDispatcher) { monitor.scraper.deals(Shops.byId(id)!!) }
+            dealHits[id] = hits
+            if (hits.isEmpty()) dealErrors[id] = "Keine Aktionen erkannt."
+        } catch (e: Exception) {
+            dealErrors[id] = e.message ?: e.toString()
+        } finally {
+            if (dealShop == id) dealsLoading = false
+        }
+    }
+
+    fun addDeal(h: SearchHit) = launchSafe {
+        adding[h.url] = true
+        try {
+            val id = monitor.addFromHit(h)
+            store.product(id)?.let { monitor.discoverOffers(it, settings.enabledShops) }
+            say("Zum Warenkorb hinzugefügt")
+            reload()
+        } finally {
+            adding.remove(h.url)
+        }
+    }
+
+    // --- Einstellungen ----------------------------------------------------------
+    fun updateSettings(s: Settings) {
+        val shopsChanged = s.enabledShops != settings.enabledShops
+        settings = s
+        store.saveSettings(s)
+        onSettingsChanged(s)
+        if (shopsChanged) loadDeals()
+    }
+
+    fun loadDemo(done: () -> Unit) = launchSafe {
+        try { loadDemoData(store, nowMillis()); say("Demo-Daten geladen") } finally { reload(); loadBasketDeals(); done() }
+    }
+
+    fun clearAll(done: () -> Unit) = launchSafe {
+        try { store.clearAll(); say("Alle Daten gelöscht") } finally { reload(); loadBasketDeals(); done() }
+    }
+
+    companion object {
+        const val DAY = 86_400_000L
+        const val NO_HITS = "Keine Treffer"
+    }
+}

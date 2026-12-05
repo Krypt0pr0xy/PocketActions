@@ -1,7 +1,7 @@
 # PocketActions
 
-Preisvergleich, Preisverlauf und Aktionen für Schweizer Online-Shops – als Flutter-App
-(Android jetzt, iPhone mit derselben Codebasis später).
+Preisvergleich, Preisverlauf und Aktionen für Schweizer Online-Shops – in Kotlin
+(Compose Multiplatform: Android jetzt, iPhone mit demselben Code in `shared/`).
 
 ## Funktionen
 - **Distributoren wählbar**: Brack, Galaxus, Digitec, Interdiscount, Microspot, MediaMarkt
@@ -17,39 +17,29 @@ Preisvergleich, Preisverlauf und Aktionen für Schweizer Online-Shops – als Fl
   und die Aktions-/Tagesangebotsseiten der Shops.
 - **Demo-Daten** (Einstellungen) zum Ausprobieren ohne Internet.
 
+## Update direkt aus der App
+Einstellungen → App → „Nach Updates suchen“ (zusätzlich stille Prüfung beim Start).
+Die App liest `version.json` auf dem Branch `apk`, lädt die APK, prüft SHA-256 und
+öffnet den Android-Installer. Veröffentlichen: `scripts/publish-apk.sh`
+(baut, pusht auf `apk`). Voraussetzung: Repo bzw. Branch `apk` öffentlich lesbar.
+Download: https://github.com/Krypt0pr0xy/PocketActions/raw/apk/PocketActions.apk
+
 ## Funktionsweise
 Kein Server nötig: Die App liest die öffentlich sichtbaren Preise direkt auf dem Gerät aus
-(schema.org JSON-LD, Meta-Tags als Fallback) und speichert alles lokal in SQLite.
-Hinweis: Einige Shops (v. a. Galaxus/Digitec) blockieren automatische Abfragen teilweise –
-dann zeigt die App den Fehler am Angebot an; die übrigen Shops funktionieren weiter.
+(schema.org JSON-LD, Meta-Tags als Fallback) und speichert alles lokal.
 
-## Bauen (Android)
+## Bauen
 ```bash
-flutter pub get
-flutter test
-flutter build apk --release      # -> build/app/outputs/flutter-apk/app-release.apk
+./gradlew :app:testDebugUnitTest      # Parser- und UI-Tests (Screenshots in app/build/screens)
+./gradlew :app:assembleRelease        # -> app/build/outputs/apk/release/app-release.apk
+scripts/publish-apk.sh                # bauen + auf Branch apk veröffentlichen
 ```
-Oder auf GitHub pushen: der Workflow `.github/workflows/android.yml` baut die APK automatisch
-(Download unter *Actions → Artifacts*).
-
-## Später: iPhone
-```bash
-flutter create --platforms=ios --org ch.pocketactions .
-```
-Danach in `ios/Runner/Info.plist` für die Hintergrundprüfung ergänzen:
-`UIBackgroundModes` → `fetch`, `processing` und
-`BGTaskSchedulerPermittedIdentifiers` → `pocketactions.refresh`.
-Teilen aus anderen Apps erfordert unter iOS zusätzlich eine Share-Extension.
 
 ## Struktur
 ```
-lib/
-  main.dart                 App, Navigation, Empfang geteilter Links
-  shops.dart                Shop-Definitionen (Such-/Aktions-URLs, Link-Muster)
-  models.dart               Product, Offer, PricePoint
-  services/scraper.dart     Abruf & Parser (JSON-LD, Listen)
-  services/monitor.dart     Hinzufügen, Shop-Abgleich, Preisprüfung, Historie
-  services/background.dart  periodische Hintergrundprüfung
-  services/database.dart    SQLite
-  screens/                  Warenkorb, Artikel (Diagramm), Hinzufügen, Aktionen, Einstellungen
+app/      Android: MainActivity, Hintergrundprüfung (WorkManager), Tests
+shared/   gemeinsamer Code (Android + iOS)
+  data/   Shops, Modell, Speicher, Preisüberwachung, Demo-Daten
+  net/    HTTP & Scraper (JSON-LD, Listen)
+  ui/     Warenkorb, Artikel (Diagramm), Hinzufügen, Aktionen, Einstellungen, Update
 ```
