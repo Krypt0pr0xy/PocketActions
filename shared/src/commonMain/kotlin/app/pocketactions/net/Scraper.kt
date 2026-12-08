@@ -28,7 +28,7 @@ class Scraper(private val fetcher: (String) -> Http.Response = { Http.get(it) })
             val msg = e.message ?: e::class.simpleName ?: "Fehler"
             throw ScrapeException(if (msg.contains("timed out", true) || msg.contains("timeout", true)) "Zeitüberschreitung" else "Netzwerkfehler: $msg")
         }
-        if (r.code == 403 || r.code == 429 || r.code == 503) throw ScrapeException("Shop blockiert die Anfrage (HTTP ${r.code})", blocked = true)
+        if (r.code == 403 || r.code == 429 || r.code == 503) throw ScrapeException("Bot-Schutz – nur im Browser", blocked = true)
         if (r.code >= 400) throw ScrapeException("HTTP ${r.code}")
         return r.text()
     }
@@ -40,7 +40,7 @@ class Scraper(private val fetcher: (String) -> Http.Response = { Http.get(it) })
     }
 
     fun search(shop: Shop, query: String, limit: Int = 8): List<SearchHit> {
-        if (shop.browserSearchOnly) throw ScrapeException("${shop.name} zeigt Suchtreffer nur im Browser. Dort suchen und den Link teilen.")
+        if (shop.browserSearchOnly) throw ScrapeException("Suche nur im Browser – Link teilen")
         return parseListingPage(fetch(shop.searchUrl(query)), shop, limit)
     }
 
