@@ -64,8 +64,14 @@ fun BrowserScreen(a: AppState) {
                 tpPage = if (Toppreise.isProductUrl(u)) runCatching { Toppreise.parse(h, u) }.getOrNull()?.takeIf { it.known.isNotEmpty() } else null
                 return@withContext
             }
-            product = if (isProduct) runCatching { Scraper.parseProductPage(h, u) }.getOrNull()?.takeIf { it.name != null && it.price != null } else null
-            hits = if (isProduct) emptyList() else runCatching { Scraper.parseListingPage(h, shop, 60) }.getOrDefault(emptyList())
+            // Produktseite: Link-Muster des Shops oder schema.org-Produkt mit Preis (auch bei unbekanntem Muster)
+            val pp = runCatching { Scraper.parseProductPage(h, u) }.getOrNull()?.takeIf { it.name != null && it.price != null }
+            val strict = if (isProduct) emptyList() else runCatching { Scraper.parseListingPage(h, shop, 60) }.getOrDefault(emptyList())
+            val hasProductLd = h.contains("\"Product\"") || h.contains("\"ProductGroup\"")
+            product = if (isProduct || (hasProductLd && strict.size < 3)) pp else null
+            hits = if (product != null) emptyList()
+                else if (strict.size >= 3) strict
+                else runCatching { Scraper.parseListingGeneric(h, shop, 60) }.getOrDefault(emptyList()).ifEmpty { strict }
         }
     }
 
@@ -82,7 +88,7 @@ fun BrowserScreen(a: AppState) {
         bottomBar = {
             val p = product
             val tpp = tpPage
-            if (a.addStatus != null || p != null || tpp != null || hits.isNotEmpty() || isToppreise) Surface(tonalElevation = 3.dp) {
+            Surface(tonalElevation = 3.dp) {
                 Column(Modifier.fillMaxWidth().padding(12.dp)) {
                     when {
                         a.addStatus != null -> Text(a.addStatus!!)
@@ -99,10 +105,14 @@ fun BrowserScreen(a: AppState) {
                             Icon(Icons.Filled.AddShoppingCart, null, Modifier.size(18.dp)); Spacer(Modifier.size(8.dp))
                             Text("Hinzufügen – ${Fmt.chf(p.price!!)}", maxLines = 1)
                         }
-                        else -> Button(onClick = { a.takeBrowserHits(shop, hits) }, modifier = Modifier.fillMaxWidth()) {
+                        hits.isNotEmpty() -> Button(onClick = { a.takeBrowserHits(shop, hits) }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Filled.Done, null, Modifier.size(18.dp)); Spacer(Modifier.size(8.dp))
                             Text("${hits.size} Treffer übernehmen", maxLines = 1)
                         }
+                        else -> Text(
+                            if (html == null) "Seite lädt …" else "Noch keine Artikel erkannt – Seite fertig laden oder scrollen.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }

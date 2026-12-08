@@ -182,4 +182,18 @@ class ParserTest {
         assertEquals("microspot", app.pocketactions.net.Toppreise.shopIdFor("microspot.ch"))
         println(page.offers)
     }
+
+    @Test fun genericListing() {
+        val html = """<html><body><nav><a href="/de/warenkorb">Warenkorb</a><a href="/de/hilfe/kontakt">Hilfe</a></nav>
+            <div class="grid">
+              <div class="tile"><a href="/de/produkte/filament-pla-schwarz-123"><img src="/i/1.jpg" alt="Filament PLA Schwarz 1 kg"></a><span>CHF 19.90</span><s>CHF 24.90</s></div>
+              <div class="tile"><a href="/de/produkte/filament-petg-weiss-456"><img src="/i/2.jpg" alt="Filament PETG Weiss 1 kg"></a><span>CHF 22.50</span></div>
+            </div></body></html>"""
+        val hits = Scraper.parseListingGeneric(html, Shops.byId("interdiscount")!!)
+        assertEquals(2, hits.size)
+        assertEquals("Filament PLA Schwarz 1 kg", hits[0].name)
+        assertEquals(19.9, hits[0].price!!, 0.001)
+        assertEquals(24.9, hits[0].regularPrice!!, 0.001)
+        assertEquals("https://www.interdiscount.ch/i/2.jpg", hits[1].imageUrl)
+    }
 }

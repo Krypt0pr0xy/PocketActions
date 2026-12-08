@@ -23,8 +23,8 @@ android {
         minSdk = 28
         targetSdk = 35
         // versionCode = major * 10000 + minor * 100 + patch
-        versionCode = 20600
-        versionName = "2.6.0"
+        versionCode = 20700
+        versionName = "2.7.0"
         // Build-Zeitpunkt (scripts/publish-apk.sh): jede veröffentlichte APK gilt als Update
         manifestPlaceholders["buildId"] = providers.gradleProperty("buildId").getOrElse("0")
     }

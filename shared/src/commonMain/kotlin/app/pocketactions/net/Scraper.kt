@@ -230,6 +230,50 @@ class Scraper(private val fetcher: (String) -> Http.Response = { Http.get(it) })
             return hits.values.take(limit)
         }
 
+        private val NOT_PRODUCT = Regex("""(?i)/(search|suche|cart|warenkorb|basket|login|account|konto|help|hilfe|service|filialen|stores?|brand|marken?|category|kategorie|c/|page/|blog|magazin|newsletter|checkout|wishlist|merkliste)(/|$)""")
+
+        /**
+         * Allgemeine Erkennung für Seiten aus dem Browser der App, wenn das Link-Muster des Shops
+         * nichts findet: Links des Shops in einer eigenen Kachel mit Namen und CHF-Preis.
+         */
+        fun parseListingGeneric(body: String, shop: Shop, limit: Int = 60): List<SearchHit> {
+            val doc = Ksoup.parse(html = body, baseUri = shop.baseUrl)
+            val links = doc.select("a[href]").filter { a ->
+                val u = Fmt.resolve(shop.baseUrl, a.attr("href"))
+                val p = Fmt.path(u)
+                shop.matches(u) && p.length > 8 && p.count { it == '/' } >= 1 && !NOT_PRODUCT.containsMatchIn(p)
+            }
+            val keys = links.map { key(Fmt.resolve(shop.baseUrl, it.attr("href"))) }
+            val hits = LinkedHashMap<String, SearchHit>()
+            for ((i, a) in links.withIndex()) {
+                if (hits.size >= limit) break
+                val k = keys[i]
+                // Kachel: vom Link aufwärts, solange kein anderer Kandidat darin liegt
+                var tile = a
+                for (depth in 0 until 8) {
+                    val parent = tile.parent() ?: break
+                    val others = parent.select("a[href]").any { o ->
+                        val u = Fmt.resolve(shop.baseUrl, o.attr("href"))
+                        shop.matches(u) && !NOT_PRODUCT.containsMatchIn(Fmt.path(u)) && Fmt.path(u).length > 8 && key(u) != k
+                    }
+                    if (others) break
+                    tile = parent
+                }
+                val prices = pricesInText(tile.text()).distinct()
+                if (prices.isEmpty()) continue
+                val img = tile.selectFirst("img")
+                val title = listOf(a.attr("title"), a.attr("aria-label"), img?.attr("alt") ?: "", a.text(), tile.selectFirst("h2,h3,h4,[class*=name],[class*=title]")?.text() ?: "")
+                    .map { it.replace(Regex("\\s+"), " ").trim() }.firstOrNull { it.length >= 8 && pricesInText(it).isEmpty() } ?: continue
+                val price = prices.min()
+                val regular = prices.max().takeIf { prices.size >= 2 && it > price * 1.01 && it < price * 10 }
+                val imgSrc = (img?.attr("src")?.ifEmpty { null } ?: img?.attr("data-src")?.ifEmpty { null })?.takeIf { !it.startsWith("data:") }?.let { Fmt.resolve(shop.baseUrl, it) }
+                val existing = hits[k]
+                if (existing == null) hits[k] = SearchHit(shop.id, Fmt.resolve(shop.baseUrl, a.attr("href")).substringBefore('#'), title, imgSrc, price, regular)
+                else if (existing.imageUrl == null && imgSrc != null) hits[k] = existing.copy(imageUrl = imgSrc)
+            }
+            return hits.values.take(limit)
+        }
+
         private val PRICE_IN_TEXT = Regex(
             """(?<![-−–\d.,'’])(?:(?:CHF|Fr\.)\s*(\d{1,3}(?:['’\u00a0\u202f ]\d{3})+|\d+)(?:[.,](\d{2}|[-–—]{1,2}))?|(\d{1,3}(?:['’]\d{3})+|\d+)[.,](\d{2}|[-–—]{1,2}))(?![\d%]|\.\d)(?!\s*(?:/|%|cm|mm|kg|W\b|V\b|GB|TB|Ah|l\b|m\b))""",
         )
