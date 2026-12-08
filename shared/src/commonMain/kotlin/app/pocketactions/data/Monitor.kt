@@ -40,6 +40,13 @@ class PriceMonitor(val store: Store, val scraper: Scraper = Scraper(), private v
         storeScraped(shop, sp)
     }
 
+    /** Fügt einen Artikel aus dem HTML einer Seite hinzu, die der Benutzer im In-App-Browser geöffnet hat. */
+    suspend fun addFromPage(shop: Shop, url: String, html: String): Long = withContext(ioDispatcher) {
+        val sp = Scraper.parseProductPage(html, url)
+        if (sp.price == null && sp.name == null) throw ScrapeException("Keine Produktdaten gefunden")
+        storeScraped(shop, sp)
+    }
+
     private suspend fun storeScraped(shop: Shop, sp: ScrapedProduct): Long {
         val existing = sp.gtin?.let { store.productByGtin(it) }
         val id = existing?.id ?: store.insertProduct(

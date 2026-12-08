@@ -54,6 +54,7 @@ fun Main(a: AppState) {
                 Screen.PRODUCT -> ProductScreen(a)
                 Screen.ADD -> AddScreen(a)
                 Screen.WATCH -> app.pocketactions.ui.WatchScreen(a)
+                Screen.BROWSER -> app.pocketactions.ui.BrowserScreen(a)
             }
         }
     }

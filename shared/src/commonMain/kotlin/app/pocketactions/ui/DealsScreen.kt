@@ -106,7 +106,7 @@ fun DealsScreen(a: AppState, bottomBar: @Composable () -> Unit) {
                     val err = a.dealErrors[id]
                     val hits = a.dealHits[id]
                     if (!all) item {
-                        TextButton(onClick = { open(Shops.byId(id)!!.dealsUrl) }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                        TextButton(onClick = { Shops.byId(id)?.let { a.openBrowser(it, it.dealsUrl) } }, modifier = Modifier.padding(horizontal = 8.dp)) {
                             Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp))
                             Text("Aktionsseite von ${Shops.name(id)} öffnen")
                         }

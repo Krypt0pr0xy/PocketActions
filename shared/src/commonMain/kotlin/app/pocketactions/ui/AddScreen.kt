@@ -162,7 +162,7 @@ private fun ShopResultHeader(a: AppState, r: app.pocketactions.ShopResult) {
         if (r.loading) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
         r.error?.let { e ->
             Text(e, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            TextButton(onClick = { open(r.shop.searchUrl(a.lastQuery)) }) {
+            TextButton(onClick = { a.openBrowser(r.shop, r.shop.searchUrl(a.lastQuery)) }) {
                 Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(16.dp)); Spacer(Modifier.size(4.dp)); Text("Im Browser", maxLines = 1, softWrap = false)
             }
         }

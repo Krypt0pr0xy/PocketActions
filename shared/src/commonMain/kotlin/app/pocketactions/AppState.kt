@@ -29,7 +29,7 @@ import kotlinx.coroutines.withContext
 
 enum class Tab(val label: String) { BASKET("Warenkorb"), DEALS("Aktionen"), SETTINGS("Einstellungen") }
 
-enum class Screen { MAIN, PRODUCT, ADD, WATCH }
+enum class Screen { MAIN, PRODUCT, ADD, WATCH, BROWSER }
 
 /** Zeitraum im Preisverlauf. */
 enum class Range(val label: String, val days: Int?) { WEEK("7T", 7), MONTH("30T", 30), QUARTER("90T", 90), YEAR("1J", 365), ALL("Alle", null) }
@@ -127,6 +127,7 @@ class AppState(val store: Store, private val scope: CoroutineScope, val monitor:
     fun back() {
         when (screen) {
             Screen.MAIN -> {}
+            Screen.BROWSER -> screen = browserFrom
             else -> { screen = Screen.MAIN; detail = null; watch = null; reload() }
         }
     }
@@ -136,6 +137,32 @@ class AppState(val store: Store, private val scope: CoroutineScope, val monitor:
         range = Range.QUARTER
         loadDetail(id)
     }
+
+    // In-App-Browser: Shops, deren Suche nur im Browser geht (Script / Bot-Schutz)
+    var browserShop by mutableStateOf<Shop?>(null); private set
+    var browserUrl by mutableStateOf(""); private set
+    private var browserFrom = Screen.MAIN
+
+    fun openBrowser(shop: Shop, url: String) {
+        if (screen != Screen.BROWSER) browserFrom = screen
+        browserShop = shop; browserUrl = url
+        screen = Screen.BROWSER
+    }
+
+    /** Treffer, die der Benutzer im In-App-Browser gesehen hat, in die Suchergebnisse übernehmen. */
+    fun takeBrowserHits(shop: Shop, hits: List<SearchHit>) {
+        if (browserFrom == Screen.ADD) {
+            val r = results.firstOrNull { it.shop.id == shop.id } ?: ShopResult(shop).also { results.add(it) }
+            r.hits = hits; r.error = null; r.loading = false
+        } else {
+            dealHits[shop.id] = hits; dealErrors.remove(shop.id)
+        }
+        screen = browserFrom
+        say("${hits.size} Treffer von ${shop.name} übernommen")
+    }
+
+    /** Produktseite, die gerade im In-App-Browser angezeigt wird, hinzufügen (ohne erneuten Abruf). */
+    fun addFromBrowserPage(shop: Shop, url: String, html: String) = runAdd { monitor.addFromPage(shop, url, html) }
 
     fun openAdd(tab: Int = 0) {
         results.clear(); query = ""; lastQuery = ""; urlText = ""; addStatus = null; addTab = tab
