@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit
 class PriceWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
 
     override suspend fun doWork(): Result {
+        AndroidContext.app = applicationContext
         val notes = runCatching { BackgroundCheck.run(KFile(applicationContext.filesDir.path)) }.getOrElse { return Result.retry() }
         notes.forEach { show(applicationContext, it) }
         return Result.success()

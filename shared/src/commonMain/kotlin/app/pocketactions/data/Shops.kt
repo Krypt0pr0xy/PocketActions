@@ -105,16 +105,16 @@ object Shops {
         Shop(
             "interdiscount", "Interdiscount", 0xFFD5001C, listOf("www.interdiscount.ch", "interdiscount.ch"),
             { "https://www.interdiscount.ch/de/search?search=$it" },
-            "https://www.interdiscount.ch/de/aktionen",
+            "https://www.interdiscount.ch/de",
             Regex("""^/(de|fr|it)/product/[^?#]+$"""),
-            stores = true, kind = ShopKind.ELEKTRONIK, browserSearchOnly = true,
+            stores = true, kind = ShopKind.ELEKTRONIK,
         ),
         Shop(
             "microspot", "Microspot", 0xFF00A0DF, listOf("www.microspot.ch", "microspot.ch"),
             { "https://www.microspot.ch/de/search?search=$it" },
-            "https://www.microspot.ch/de/aktionen",
+            "https://www.microspot.ch/de",
             Regex("""^/(de|fr|it)/[^?#]+--p\d+$"""),
-            stores = true, kind = ShopKind.ELEKTRONIK, browserSearchOnly = true,
+            stores = true, kind = ShopKind.ELEKTRONIK,
         ),
         Shop(
             "mediamarkt", "MediaMarkt", 0xFFDF0000, listOf("www.mediamarkt.ch", "mediamarkt.ch"),

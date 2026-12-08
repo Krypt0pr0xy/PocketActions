@@ -1,5 +1,7 @@
 package app.pocketactions
 
+import app.pocketactions.data.ScrapeException
+
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -53,6 +55,8 @@ class ShopResult(val shop: Shop) {
     var hits by mutableStateOf<List<SearchHit>>(emptyList())
     var error by mutableStateOf<String?>(null)
     var loading by mutableStateOf(true)
+    /** Bot-Schutz: im Browser der App öffnen (Captcha lösen), danach erneut versuchen. */
+    var blocked by mutableStateOf(false)
 }
 
 class BasketDeal(val product: Product, val offer: Offer, val reason: String, val percent: Double?)
@@ -127,7 +131,13 @@ class AppState(val store: Store, private val scope: CoroutineScope, val monitor:
     fun back() {
         when (screen) {
             Screen.MAIN -> {}
-            Screen.BROWSER -> screen = browserFrom
+            Screen.BROWSER -> {
+                screen = browserFrom
+                // Nach dem Browser (z. B. Captcha gelöst) gesperrte Shops neu versuchen
+                val sh = browserShop
+                if (sh != null && browserFrom == Screen.ADD) results.firstOrNull { it.shop.id == sh.id && it.hits.isEmpty() && !sh.browserSearchOnly }?.let { retryShop(it) }
+                if (sh != null && browserFrom == Screen.MAIN && dealShop == sh.id && dealHits[sh.id].isNullOrEmpty()) selectDealShop(sh.id, force = true)
+            }
             else -> { screen = Screen.MAIN; detail = null; watch = null; reload() }
         }
     }
@@ -258,11 +268,22 @@ class AppState(val store: Store, private val scope: CoroutineScope, val monitor:
                     r.hits = withContext(ioDispatcher) { monitor.scraper.search(r.shop, q, 6) }
                     if (r.hits.isEmpty()) r.error = NO_HITS
                 } catch (e: Exception) {
-                    r.error = e.message ?: e.toString()
+                    r.error = e.message ?: e.toString(); r.blocked = (e as? ScrapeException)?.blocked == true
                 }
                 r.loading = false
             }
         }.awaitAll()
+    }
+
+    private fun retryShop(r: ShopResult) = scope.launch {
+        r.loading = true; r.error = null; r.blocked = false
+        try {
+            r.hits = withContext(ioDispatcher) { monitor.scraper.search(r.shop, lastQuery, 6) }
+            if (r.hits.isEmpty()) r.error = NO_HITS
+        } catch (e: Exception) {
+            r.error = e.message ?: e.toString(); r.blocked = (e as? ScrapeException)?.blocked == true
+        }
+        r.loading = false
     }
 
     fun addHit(h: SearchHit) = runAdd { monitor.addFromHit(h) }

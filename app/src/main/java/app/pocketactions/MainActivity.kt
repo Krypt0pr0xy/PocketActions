@@ -19,6 +19,7 @@ import app.pocketactions.ui.UpdateCheck
 
 /** Hält den AppState über Drehungen hinweg. */
 class MainViewModel(app: android.app.Application) : androidx.lifecycle.AndroidViewModel(app) {
+    init { AndroidContext.app = app }
     val store = Store(app.filesDir)
     val state = AppState(store, viewModelScope)
     init {
