@@ -164,6 +164,9 @@ class AppState(val store: Store, private val scope: CoroutineScope, val monitor:
     /** Produktseite, die gerade im In-App-Browser angezeigt wird, hinzufügen (ohne erneuten Abruf). */
     fun addFromBrowserPage(shop: Shop, url: String, html: String) = runAdd { monitor.addFromPage(shop, url, html) }
 
+    /** Toppreise-Produktseite aus dem Browser der App übernehmen (Preise aller bekannten Shops). */
+    fun addFromToppreise(url: String, html: String) = runAdd { monitor.addFromToppreise(url, html) }
+
     fun openAdd(tab: Int = 0) {
         results.clear(); query = ""; lastQuery = ""; urlText = ""; addStatus = null; addTab = tab
         screen = Screen.ADD

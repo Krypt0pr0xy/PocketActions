@@ -169,4 +169,17 @@ class ParserTest {
         assertTrue(PriceMonitor.nameSimilarity("Sony WH-1000XM5 Kopfhörer Schwarz", "SONY WH-1000XM5, Over-ear Kopfhörer Bluetooth Schwarz") > 0.55)
         assertTrue(PriceMonitor.nameSimilarity("Sony WH-1000XM5", "Apple AirPods Pro") < 0.2)
     }
+
+    @Test fun toppreise() {
+        val url = "https://www.toppreise.ch/preisvergleich/Nintendo-Switch-2-Konsolen/NINTENDO-Switch-2-p803738"
+        assertTrue(app.pocketactions.net.Toppreise.isProductUrl(url))
+        val page = app.pocketactions.net.Toppreise.parse(page("toppreise_product.html"), url)
+        assertEquals("NINTENDO Switch 2", page.product.name)
+        assertTrue(page.offers.size >= 5)
+        assertEquals(405.0, page.known["galaxus"]!!.price, 0.001)
+        assertNotNull(page.known["digitec"])
+        assertEquals("interdiscount", app.pocketactions.net.Toppreise.shopIdFor("Interdiscount"))
+        assertEquals("microspot", app.pocketactions.net.Toppreise.shopIdFor("microspot.ch"))
+        println(page.offers)
+    }
 }

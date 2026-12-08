@@ -35,6 +35,7 @@ import app.pocketactions.data.ScrapedProduct
 import app.pocketactions.data.SearchHit
 import app.pocketactions.ioDispatcher
 import app.pocketactions.net.Scraper
+import app.pocketactions.net.Toppreise
 import kotlinx.coroutines.withContext
 
 /**
@@ -51,12 +52,18 @@ fun BrowserScreen(a: AppState) {
     var html by remember(a.browserUrl) { mutableStateOf<String?>(null) }
     var hits by remember(a.browserUrl) { mutableStateOf<List<SearchHit>>(emptyList()) }
     var product by remember(a.browserUrl) { mutableStateOf<ScrapedProduct?>(null) }
+    var tpPage by remember(a.browserUrl) { mutableStateOf<Toppreise.Page?>(null) }
+    val isToppreise = shop.id == Toppreise.shop.id
 
     LaunchedEffect(html, pageUrl) {
         val h = html ?: return@LaunchedEffect
         val u = pageUrl
         val isProduct = shop.matches(u) && shop.productLink.matches(Fmt.path(u))
         withContext(ioDispatcher) {
+            if (isToppreise) {
+                tpPage = if (Toppreise.isProductUrl(u)) runCatching { Toppreise.parse(h, u) }.getOrNull()?.takeIf { it.known.isNotEmpty() } else null
+                return@withContext
+            }
             product = if (isProduct) runCatching { Scraper.parseProductPage(h, u) }.getOrNull()?.takeIf { it.name != null && it.price != null } else null
             hits = if (isProduct) emptyList() else runCatching { Scraper.parseListingPage(h, shop, 60) }.getOrDefault(emptyList())
         }
@@ -74,10 +81,20 @@ fun BrowserScreen(a: AppState) {
         },
         bottomBar = {
             val p = product
-            if (a.addStatus != null || p != null || hits.isNotEmpty()) Surface(tonalElevation = 3.dp) {
+            val tpp = tpPage
+            if (a.addStatus != null || p != null || tpp != null || hits.isNotEmpty() || isToppreise) Surface(tonalElevation = 3.dp) {
                 Column(Modifier.fillMaxWidth().padding(12.dp)) {
                     when {
                         a.addStatus != null -> Text(a.addStatus!!)
+                        tpp != null -> Button(onClick = { a.addFromToppreise(pageUrl, html!!) }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Filled.AddShoppingCart, null, Modifier.size(18.dp)); Spacer(Modifier.size(8.dp))
+                            val k = tpp.known
+                            Text("Preise von ${k.size} Shops übernehmen – ab ${Fmt.chf(k.values.minOf { it.price })}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        isToppreise -> Text(
+                            "Produkt antippen – dann die Preise der Shops übernehmen.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         p != null -> Button(onClick = { a.addFromBrowserPage(shop, pageUrl, html!!) }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Filled.AddShoppingCart, null, Modifier.size(18.dp)); Spacer(Modifier.size(8.dp))
                             Text("Hinzufügen – ${Fmt.chf(p.price!!)}", maxLines = 1)

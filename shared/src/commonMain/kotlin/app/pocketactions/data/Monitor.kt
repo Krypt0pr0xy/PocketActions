@@ -3,6 +3,7 @@ package app.pocketactions.data
 import app.pocketactions.Fmt
 import app.pocketactions.ioDispatcher
 import app.pocketactions.net.Scraper
+import app.pocketactions.net.Toppreise
 import app.pocketactions.nowMillis
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -45,6 +46,21 @@ class PriceMonitor(val store: Store, val scraper: Scraper = Scraper(), private v
         val sp = Scraper.parseProductPage(html, url)
         if (sp.price == null && sp.name == null) throw ScrapeException("Keine Produktdaten gefunden")
         storeScraped(shop, sp)
+    }
+
+    /**
+     * Toppreise-Produktseite (im Browser der App geöffnet): Artikel mit den Preisen aller bekannten
+     * Shops anlegen. Diese Angebote werden später über die Toppreise-Seite aktualisiert.
+     */
+    suspend fun addFromToppreise(url: String, html: String): Long = withContext(ioDispatcher) {
+        val page = Toppreise.parse(html, url)
+        val known = page.known
+        if (known.isEmpty()) throw ScrapeException("Keiner der Shops auf dieser Seite ist in der App bekannt")
+        val sp = page.product
+        val existing = sp.gtin?.let { store.productByGtin(it) }
+        val id = existing?.id ?: store.insertProduct(Product(0, sp.name ?: "Unbekannter Artikel", sp.imageUrl, sp.gtin, createdAt = clock()))
+        for ((shopId, o) in known) saveOffer(id, shopId, ScrapedProduct(url, sp.name, sp.imageUrl, sp.gtin, o.price))
+        id
     }
 
     private suspend fun storeScraped(shop: Shop, sp: ScrapedProduct): Long {
@@ -106,11 +122,17 @@ class PriceMonitor(val store: Store, val scraper: Scraper = Scraper(), private v
         val result = RefreshResult()
         val offers = store.offers(product.id)
         val before = best(offers)
+        // Toppreise-Seiten nur einmal je Artikel laden
+        val tp = HashMap<String, Toppreise.Page>()
         for (o in offers) {
             if (o.shopId !in s.enabledShops) continue
             result.checked++
             try {
-                val sp = scraper.scrapeProduct(o.url)
+                val sp = if (Toppreise.isProductUrl(o.url)) {
+                    val page = tp.getOrPut(o.url) { Toppreise.parse(scraper.fetch(o.url), o.url) }
+                    val offer = page.known[o.shopId] ?: throw ScrapeException("Bei Toppreise nicht mehr gelistet")
+                    ScrapedProduct(o.url, price = offer.price)
+                } else scraper.scrapeProduct(o.url)
                 val last = store.lastPricePoint(product.id, o.shopId)
                 val now = clock()
                 store.upsertOffer(Offer(product.id, o.shopId, o.url, sp.price ?: o.price, sp.regularPrice, sp.available, now))

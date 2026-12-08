@@ -120,6 +120,15 @@ private fun SearchTab(a: AppState) {
             )
         }
         item { ShopFilterChips(a, Modifier.padding(horizontal = 16.dp)) }
+        if (a.query.isNotBlank()) item {
+            TextButton(
+                onClick = { a.openBrowser(app.pocketactions.net.Toppreise.shop, app.pocketactions.net.Toppreise.shop.searchUrl(a.query.trim())) },
+                modifier = Modifier.padding(horizontal = 8.dp),
+            ) {
+                Icon(Icons.Filled.Search, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp))
+                Text("Auf Toppreise vergleichen (alle Shops, auch Interdiscount/Microspot)", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
         if (a.results.isEmpty()) item {
             Text(
                 "Es wird in allen aktivierten Shops gleichzeitig gesucht (\"Im Laden abholbar\": nur Shops mit Filialen, zum Kaufen vor Ort " +
