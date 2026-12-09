@@ -35,6 +35,10 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.longClick
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -86,6 +90,7 @@ class ScreensTest {
 
     @Test fun walkThrough() {
         app.pocketactions.ui.Images.download = { null }
+        app.pocketactions.ui.Images.fetchPage = { null }
         val store = Store(kotlin.io.path.createTempDirectory().toFile())
         val a = AppState(store, CoroutineScope(Dispatchers.Main), PriceMonitor(store, fakeScraper))
         val style = mutableStateOf(ThemeStyle.KONTRAST)
@@ -112,8 +117,15 @@ class ScreensTest {
         compose.onNodeWithText("Link").performClick(); idle()
         shot("03-add-link")
         compose.onNodeWithText("Suchen").performClick(); idle()
-        compose.onAllNodesWithText("SONY", substring = true).onFirst().performClick()
-        idle { a.screen == Screen.MAIN && a.items.isNotEmpty() }
+        // Zusammenführen: lange drücken wählt den Treffer (und gleiche Artikel anderer Shops) aus
+        compose.mainClock.autoAdvance = true   // Scroll-Animation braucht laufende Uhr
+        compose.onNodeWithTag("searchList").performScrollToNode(hasText("SONY", substring = true))
+        compose.mainClock.autoAdvance = false; idle()
+        compose.onAllNodesWithText("SONY", substring = true).onFirst().performTouchInput { longClick() }; idle()
+        assertTrue(a.selected.isNotEmpty())
+        shot("03b-add-merge")
+        compose.onNodeWithText("Hinzufügen").performClick()
+        idle { a.items.isNotEmpty() }
         shot("04-basket-one")
         assertEquals(1, a.items.size)
 

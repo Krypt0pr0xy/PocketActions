@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocalOffer
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.filled.ShoppingBasket
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.LocalOffer
@@ -48,11 +50,12 @@ fun Main(a: AppState) {
             when (a.screen) {
                 Screen.MAIN -> when (a.tab) {
                     Tab.BASKET -> BasketScreen(a) { NavBar(a) }
+                    Tab.SEARCH -> AddScreen(a) { NavBar(a) }
                     Tab.DEALS -> DealsScreen(a) { NavBar(a) }
                     Tab.SETTINGS -> SettingsScreen(a) { NavBar(a) }
                 }
                 Screen.PRODUCT -> ProductScreen(a)
-                Screen.ADD -> AddScreen(a)
+                Screen.ADD -> AddScreen(a) { NavBar(a) }
                 Screen.WATCH -> app.pocketactions.ui.WatchScreen(a)
                 Screen.BROWSER -> app.pocketactions.ui.BrowserScreen(a)
             }
@@ -72,6 +75,7 @@ fun NavBar(a: AppState) {
                     Icon(
                         when (t) {
                             Tab.BASKET -> if (sel) Icons.Filled.ShoppingBasket else Icons.Outlined.ShoppingBasket
+                            Tab.SEARCH -> if (sel) Icons.Filled.Search else Icons.Outlined.Search
                             Tab.DEALS -> if (sel) Icons.Filled.LocalOffer else Icons.Outlined.LocalOffer
                             Tab.SETTINGS -> if (sel) Icons.Filled.Tune else Icons.Outlined.Tune
                         },

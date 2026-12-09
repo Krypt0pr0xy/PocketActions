@@ -47,15 +47,15 @@ object Images {
     private val pageImages = HashMap<String, String?>()
     private val pageLimit = kotlinx.coroutines.sync.Semaphore(3)
 
+    /** Replaceable for UI tests (no network). */
+    var fetchPage: (String) -> String? = { url -> Http.get(url, 10_000).takeIf { it.code == 200 }?.text() }
+
     suspend fun pageImage(pageUrl: String): String? {
         if (!Http.isWebUrl(pageUrl)) return null
         if (pageImages.containsKey(pageUrl)) return pageImages[pageUrl]
         val u = pageLimit.withPermit {
             withContext(app.pocketactions.ioDispatcher) {
-                runCatching {
-                    val r = Http.get(pageUrl, 10_000)
-                    if (r.code == 200) app.pocketactions.net.Scraper.parseProductPage(r.text(), pageUrl).imageUrl else null
-                }.getOrNull()
+                runCatching { fetchPage(pageUrl)?.let { app.pocketactions.net.Scraper.parseProductPage(it, pageUrl).imageUrl } }.getOrNull()
             }
         }
         pageImages[pageUrl] = u

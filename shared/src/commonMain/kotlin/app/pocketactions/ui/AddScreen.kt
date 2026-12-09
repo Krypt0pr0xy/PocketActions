@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -52,6 +53,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
@@ -66,15 +68,27 @@ import app.pocketactions.data.Shops
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddScreen(a: AppState) {
+fun AddScreen(a: AppState, bottomBar: @Composable () -> Unit) {
     Scaffold(
+        bottomBar = {
+            if (a.selected.isEmpty()) bottomBar() else androidx.compose.material3.Surface(tonalElevation = 3.dp) {
+                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.TextButton(onClick = { a.selected.clear() }) { Text("Abbrechen") }
+                    Spacer(Modifier.weight(1f))
+                    val shops = a.selected.map { it.shopId }.distinct().size
+                    Button(onClick = { a.addMerged() }, shape = MaterialTheme.shapes.large) {
+                        Icon(Icons.Filled.AddShoppingCart, null, Modifier.size(18.dp)); Spacer(Modifier.size(8.dp))
+                        Text(if (shops <= 1) "Hinzufügen" else "Als 1 Artikel ($shops Shops)", maxLines = 1)
+                    }
+                }
+            }
+        },
         snackbarHost = { androidx.compose.material3.SnackbarHost(app.pocketactions.LocalSnackbar.current) },
         topBar = {
             Column {
                 TopAppBar(
                     colors = appBarColors(),
-                    title = { Text("Artikel hinzufügen", maxLines = 1, softWrap = false) },
-                    navigationIcon = { IconButton(onClick = { a.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") } },
+                    title = { Text("Suche", maxLines = 1, softWrap = false) },
                 )
                 PrimaryTabRow(selectedTabIndex = a.addTab, containerColor = MaterialTheme.colorScheme.background) {
                     Tab(a.addTab == 0, { a.addTab = 0 }, text = { Text("Suchen") }, icon = { Icon(Icons.Filled.Search, null) })
@@ -108,7 +122,7 @@ private fun SearchTab(a: AppState) {
     val focus = LocalFocusManager.current
     val open = rememberOpenUrl()
     val cs = MaterialTheme.colorScheme
-    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.testTag("searchList"), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
             OutlinedTextField(
                 a.query, { a.query = it }, Modifier.fillMaxWidth().padding(16.dp), singleLine = true,
@@ -133,7 +147,8 @@ private fun SearchTab(a: AppState) {
             Text(
                 "Es wird in allen aktivierten Shops gleichzeitig gesucht (\"Im Laden abholbar\": nur Shops mit Filialen, zum Kaufen vor Ort " +
                     "oder Abholen). Tippe auf einen Treffer, um ihn in den Warenkorb zu legen – " +
-                    "PocketActions sucht danach automatisch die Preise in den anderen Shops.",
+                    "PocketActions sucht danach automatisch die Preise in den anderen Shops. " +
+                    "Lange drücken: gleiche Artikel aus mehreren Shops auswählen und als einen Artikel zusammenführen.",
                 textAlign = TextAlign.Center, color = cs.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
             )
         }
@@ -152,11 +167,11 @@ private fun SearchTab(a: AppState) {
         if (a.sort != app.pocketactions.data.SortMode.RECOMMENDED && a.results.isNotEmpty()) {
             // sortiert: alle Treffer in einer Liste, Shops ohne Treffer darunter
             val all = visibleHits(a, a.results.flatMap { it.hits })
-            items(all, key = { "s-" + it.shopId + it.url }) { h -> HitRow(h, adding = false, showShop = true) { a.addHit(h) } }
+            items(all, key = { "s-" + it.shopId + it.url }) { h -> HitRow(h, adding = false, showShop = true, selected = if (a.selected.isEmpty()) null else a.isSelected(h), onLongPress = { a.startMerge(h) }) { if (a.selected.isEmpty()) a.addHit(h) else a.toggleSelected(h) } }
             for (r in a.results.filter { it.hits.isEmpty() }) item(key = "e-" + r.shop.id) { ShopResultHeader(a, r) }
         } else for (r in a.results) {
             item(key = "h-" + r.shop.id) { ShopResultHeader(a, r) }
-            items(r.hits, key = { "r-" + r.shop.id + it.url }) { h -> HitRow(h, adding = false) { a.addHit(h) } }
+            items(r.hits, key = { "r-" + r.shop.id + it.url }) { h -> HitRow(h, adding = false, selected = if (a.selected.isEmpty()) null else a.isSelected(h), onLongPress = { a.startMerge(h) }) { if (a.selected.isEmpty()) a.addHit(h) else a.toggleSelected(h) } }
         }
     }
 }

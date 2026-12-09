@@ -29,7 +29,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Tab(val label: String) { BASKET("Warenkorb"), DEALS("Aktionen"), SETTINGS("Einstellungen") }
+enum class Tab(val label: String) { BASKET("Warenkorb"), SEARCH("Suche"), DEALS("Aktionen"), SETTINGS("Einstellungen") }
 
 enum class Screen { MAIN, PRODUCT, ADD, WATCH, BROWSER }
 
@@ -135,9 +135,9 @@ class AppState(val store: Store, private val scope: CoroutineScope, val monitor:
                 screen = browserFrom
                 // Nach dem Browser (z. B. Captcha gelöst) gesperrte Shops neu versuchen
                 val sh = browserShop
-                if (sh != null && browserFrom == Screen.ADD) results.firstOrNull { it.shop.id == sh.id && it.hits.isEmpty() && !sh.browserSearchOnly }?.let { retryShop(it) }
+                if (sh != null && browserFromSearch) results.firstOrNull { it.shop.id == sh.id && it.hits.isEmpty() && !sh.browserSearchOnly }?.let { retryShop(it) }
                 if (browserFrom == Screen.PRODUCT && detail != null) refreshProduct()
-                if (sh != null && browserFrom == Screen.MAIN && dealShop == sh.id && dealHits[sh.id].isNullOrEmpty()) selectDealShop(sh.id, force = true)
+                if (sh != null && !browserFromSearch && browserFrom == Screen.MAIN && dealShop == sh.id && dealHits[sh.id].isNullOrEmpty()) selectDealShop(sh.id, force = true)
             }
             else -> { screen = Screen.MAIN; detail = null; watch = null; reload() }
         }
@@ -153,16 +153,17 @@ class AppState(val store: Store, private val scope: CoroutineScope, val monitor:
     var browserShop by mutableStateOf<Shop?>(null); private set
     var browserUrl by mutableStateOf(""); private set
     private var browserFrom = Screen.MAIN
+    private var browserFromSearch = false
 
     fun openBrowser(shop: Shop, url: String) {
-        if (screen != Screen.BROWSER) browserFrom = screen
+        if (screen != Screen.BROWSER) { browserFrom = screen; browserFromSearch = screen == Screen.MAIN && tab == Tab.SEARCH }
         browserShop = shop; browserUrl = url
         screen = Screen.BROWSER
     }
 
     /** Treffer, die der Benutzer im In-App-Browser gesehen hat, in die Suchergebnisse übernehmen. */
     fun takeBrowserHits(shop: Shop, hits: List<SearchHit>) {
-        if (browserFrom == Screen.ADD) {
+        if (browserFromSearch) {
             val r = results.firstOrNull { it.shop.id == shop.id } ?: ShopResult(shop).also { results.add(it) }
             r.hits = hits; r.error = null; r.loading = false
         } else {
@@ -178,9 +179,43 @@ class AppState(val store: Store, private val scope: CoroutineScope, val monitor:
     /** Toppreise-Produktseite aus dem Browser der App übernehmen (Preise aller bekannten Shops). */
     fun addFromToppreise(url: String, html: String) = runAdd { monitor.addFromToppreise(url, html) }
 
+    /** Reiter "Suche" öffnen (Suchen / Link / Kategorie). Ergebnisse bleiben erhalten. */
     fun openAdd(tab: Int = 0) {
-        results.clear(); query = ""; lastQuery = ""; urlText = ""; addStatus = null; addTab = tab
-        screen = Screen.ADD
+        addTab = tab
+        screen = Screen.MAIN
+        this.tab = Tab.SEARCH
+    }
+
+    // --- Zusammenführen: mehrere Treffer (verschiedene Shops) als ein Artikel ----------
+    val selected = mutableStateListOf<SearchHit>()
+
+    /** Langes Drücken: Treffer auswählen und gleiche Artikel aus anderen Shops vorschlagen. */
+    fun startMerge(h: SearchHit) {
+        selected.clear(); selected += h
+        val name = h.name ?: return
+        val others = results.filter { it.shop.id != h.shopId }.mapNotNull { r ->
+            r.hits.map { it to PriceMonitor.nameSimilarity(it.name ?: "", name) }.filter { it.second >= 0.6 }.maxByOrNull { it.second }?.first
+        }
+        selected += others
+    }
+
+    fun toggleSelected(h: SearchHit) {
+        val i = selected.indexOfFirst { it.url == h.url }
+        if (i >= 0) selected.removeAt(i) else selected += h
+    }
+
+    fun isSelected(h: SearchHit) = selected.any { it.url == h.url }
+
+    /** Ausgewählte Treffer als einen Artikel mit mehreren Angeboten hinzufügen (je Shop ein Angebot). */
+    fun addMerged() {
+        val hits = selected.distinctBy { it.shopId }
+        if (hits.isEmpty()) return
+        selected.clear()
+        runAdd {
+            val id = monitor.addFromHit(hits.first())
+            for (h in hits.drop(1)) runCatching { monitor.addOfferFromHit(id, h) }
+            id
+        }
     }
 
     // --- Warenkorb --------------------------------------------------------------

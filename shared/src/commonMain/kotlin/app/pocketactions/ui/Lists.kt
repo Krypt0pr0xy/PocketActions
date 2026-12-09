@@ -1,6 +1,8 @@
 package app.pocketactions.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -94,9 +96,18 @@ fun PriceLine(price: Double?, regular: Double?, discount: Double?) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun HitRow(h: SearchHit, adding: Boolean, showShop: Boolean = false, onAdd: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(enabled = !adding, onClick = onAdd).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+fun HitRow(
+    h: SearchHit, adding: Boolean, showShop: Boolean = false,
+    /** null = keine Auswahl möglich; sonst Treffer zum Zusammenführen ausgewählt? */
+    selected: Boolean? = null, onLongPress: (() -> Unit)? = null, onAdd: () -> Unit,
+) {
+    val bg = if (selected == true) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier
+    Row(
+        Modifier.fillMaxWidth().then(bg).combinedClickable(enabled = !adding, onClick = onAdd, onLongClick = onLongPress).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         ProductImage(h.imageUrl, 48.dp, pageUrl = h.url)
         Spacer(Modifier.size(12.dp))
         Column(Modifier.weight(1f)) {
@@ -105,6 +116,7 @@ fun HitRow(h: SearchHit, adding: Boolean, showShop: Boolean = false, onAdd: () -
             PriceLine(h.price, h.regularPrice, h.discountPercent)
         }
         if (adding) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        else if (selected != null) androidx.compose.material3.Checkbox(checked = selected, onCheckedChange = { onAdd() })
         else Icon(Icons.Filled.AddShoppingCart, "Hinzufügen", tint = MaterialTheme.colorScheme.primary)
     }
 }

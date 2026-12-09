@@ -31,14 +31,19 @@ class PriceMonitor(val store: Store, val scraper: Scraper = Scraper(), private v
 
     /** Fügt einen Artikel aus einem Such- oder Aktionstreffer hinzu. */
     suspend fun addFromHit(hit: SearchHit): Long = withContext(ioDispatcher) {
-        val shop = Shops.byId(hit.shopId)!!
-        val sp = try {
-            scraper.scrapeProduct(hit.url)
-        } catch (e: ScrapeException) {
-            if (hit.name == null) throw e
-            ScrapedProduct(hit.url, hit.name, hit.imageUrl, price = hit.price, regularPrice = hit.regularPrice)
-        }
-        storeScraped(shop, sp)
+        storeScraped(Shops.byId(hit.shopId)!!, scrapedFromHit(hit))
+    }
+
+    /** Treffer als weiteres Angebot an einen bestehenden Artikel hängen (Zusammenführen). */
+    suspend fun addOfferFromHit(productId: Long, hit: SearchHit) = withContext(ioDispatcher) {
+        saveOffer(productId, hit.shopId, scrapedFromHit(hit))
+    }
+
+    private fun scrapedFromHit(hit: SearchHit): ScrapedProduct = try {
+        scraper.scrapeProduct(hit.url)
+    } catch (e: ScrapeException) {
+        if (hit.name == null) throw e
+        ScrapedProduct(hit.url, hit.name, hit.imageUrl, price = hit.price, regularPrice = hit.regularPrice)
     }
 
     /** Fügt einen Artikel aus dem HTML einer Seite hinzu, die der Benutzer im In-App-Browser geöffnet hat. */
