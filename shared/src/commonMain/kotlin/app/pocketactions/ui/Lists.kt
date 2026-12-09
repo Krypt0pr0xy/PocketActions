@@ -97,7 +97,7 @@ fun PriceLine(price: Double?, regular: Double?, discount: Double?) {
 @Composable
 fun HitRow(h: SearchHit, adding: Boolean, showShop: Boolean = false, onAdd: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(enabled = !adding, onClick = onAdd).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        ProductImage(h.imageUrl, 48.dp)
+        ProductImage(h.imageUrl, 48.dp, pageUrl = h.url)
         Spacer(Modifier.size(12.dp))
         Column(Modifier.weight(1f)) {
             Text(h.name ?: h.url, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)

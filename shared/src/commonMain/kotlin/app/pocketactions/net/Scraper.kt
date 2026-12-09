@@ -215,19 +215,43 @@ class Scraper(private val fetcher: (String) -> Http.Response = { Http.get(it) })
                 if (!shop.matches(abs) || !shop.productLink.matches(Fmt.path(abs))) continue
                 val k = key(abs)
                 val img = a.selectFirst("img")
-                val imgSrc = (img?.attr("src")?.ifEmpty { null } ?: img?.attr("data-src")?.ifEmpty { null })?.let { Fmt.resolve(shop.baseUrl, it) }
+                val imgSrc = pickImage(a, shop.baseUrl)
                 val title = (a.attr("title").ifEmpty { null } ?: a.attr("aria-label").ifEmpty { null } ?: img?.attr("alt")?.ifEmpty { null } ?: a.text())
                     .replace(Regex("\\s+"), " ").trim()
                 val existing = hits[k]
                 if (existing != null) {
-                    if (existing.name.isNullOrEmpty() && title.isNotEmpty()) hits[k] = existing.copy(name = title, imageUrl = existing.imageUrl ?: imgSrc)
+                    if (existing.name.isNullOrEmpty() && title.isNotEmpty()) hits[k] = existing.copy(name = title)
+                    if (hits[k]!!.imageUrl == null) hits[k] = hits[k]!!.copy(imageUrl = imgSrc ?: pickImage(tileOf(a, shop), shop.baseUrl))
                     continue
                 }
                 val clean = abs.substringBefore('?').substringBefore('#')
-                val (price, regular) = tilePrices(a, shop)
-                hits[k] = SearchHit(shop.id, clean, title.ifEmpty { null }, imgSrc, price, regular)
+                val tile = tileOf(a, shop)
+                val (price, regular) = tilePrices(tile)
+                hits[k] = SearchHit(shop.id, clean, title.ifEmpty { null }, imgSrc ?: pickImage(tile, shop.baseUrl), price, regular)
             }
             return hits.values.take(limit)
+        }
+
+        private val PLACEHOLDER = Regex("""(?i)(placeholder|blank|spacer|transparent|1x1|pixel|loading|lazy)[^/]*\.(gif|png|svg)|\.svg(\?|$)""")
+
+        private fun okImage(u: String?): Boolean = !u.isNullOrBlank() && !u.startsWith("data:") && !PLACEHOLDER.containsMatchIn(u)
+
+        /** Erster Eintrag eines srcset ("a.jpg 320w, b.jpg 640w" -> a.jpg; bevorzugt eine mittlere Grösse). */
+        private fun fromSrcset(v: String?): String? {
+            val parts = v?.split(Regex(""",\s+"""))?.map { it.trim().substringBefore(' ') }?.filter { okImage(it) } ?: return null
+            return parts.getOrNull(parts.size / 2) ?: parts.firstOrNull()
+        }
+
+        /** Bild einer Kachel: auch nachgeladene Bilder (data-src, srcset, <picture>), ohne Platzhalter. */
+        fun pickImage(tile: com.fleeksoft.ksoup.nodes.Element, base: String): String? {
+            val imgs = if (tile.tagName() == "img") listOf(tile) else tile.select("img")
+            for (img in imgs) {
+                val c = listOf("data-src", "data-original", "data-lazy-src", "data-lazy", "src").map { img.attr(it) }.firstOrNull { okImage(it) }
+                    ?: fromSrcset(img.attr("data-srcset")) ?: fromSrcset(img.attr("srcset"))
+                    ?: img.parent()?.takeIf { it.tagName() == "picture" }?.select("source")?.firstNotNullOfOrNull { fromSrcset(it.attr("srcset")) ?: fromSrcset(it.attr("data-srcset")) }
+                if (c != null) return Fmt.resolve(base, c)
+            }
+            return null
         }
 
         private val NOT_PRODUCT = Regex("""(?i)/(search|suche|cart|warenkorb|basket|login|account|konto|help|hilfe|service|filialen|stores?|brand|marken?|category|kategorie|c/|page/|blog|magazin|newsletter|checkout|wishlist|merkliste)(/|$)""")
@@ -266,7 +290,7 @@ class Scraper(private val fetcher: (String) -> Http.Response = { Http.get(it) })
                     .map { it.replace(Regex("\\s+"), " ").trim() }.firstOrNull { it.length >= 8 && pricesInText(it).isEmpty() } ?: continue
                 val price = prices.min()
                 val regular = prices.max().takeIf { prices.size >= 2 && it > price * 1.01 && it < price * 10 }
-                val imgSrc = (img?.attr("src")?.ifEmpty { null } ?: img?.attr("data-src")?.ifEmpty { null })?.takeIf { !it.startsWith("data:") }?.let { Fmt.resolve(shop.baseUrl, it) }
+                val imgSrc = pickImage(tile, shop.baseUrl)
                 val existing = hits[k]
                 if (existing == null) hits[k] = SearchHit(shop.id, Fmt.resolve(shop.baseUrl, a.attr("href")).substringBefore('#'), title, imgSrc, price, regular)
                 else if (existing.imageUrl == null && imgSrc != null) hits[k] = existing.copy(imageUrl = imgSrc)
@@ -293,7 +317,7 @@ class Scraper(private val fetcher: (String) -> Http.Response = { Http.get(it) })
          * Preis und Streichpreis aus der Kachel um einen Produkt-Link: vom Link aufwärts bis zum grössten
          * Element, das nur diesen einen Artikel enthält.
          */
-        private fun tilePrices(a: com.fleeksoft.ksoup.nodes.Element, shop: Shop): Pair<Double?, Double?> {
+        private fun tileOf(a: com.fleeksoft.ksoup.nodes.Element, shop: Shop): com.fleeksoft.ksoup.nodes.Element {
             val own = key(Fmt.resolve(shop.baseUrl, a.attr("href")))
             var tile = a
             for (depth in 0 until 7) {
@@ -305,6 +329,10 @@ class Scraper(private val fetcher: (String) -> Http.Response = { Http.get(it) })
                 if (others) break
                 tile = parent
             }
+            return tile
+        }
+
+        private fun tilePrices(tile: com.fleeksoft.ksoup.nodes.Element): Pair<Double?, Double?> {
             val prices = pricesInText(tile.text()).distinct()
             if (prices.isEmpty()) return null to null
             val price = prices.min()

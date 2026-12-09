@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import app.pocketactions.net.Http
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 /** Small image loader: downloads, scales down to [maxPx] and keeps ~16 MB of bitmaps in memory. */
@@ -40,6 +41,25 @@ object Images {
         }
         if (bmp == null) failed += key else put(key, bmp)
         return bmp
+    }
+
+    // Bild-Adresse von Produktseiten (og:image / schema.org), höchstens 3 Abrufe gleichzeitig
+    private val pageImages = HashMap<String, String?>()
+    private val pageLimit = kotlinx.coroutines.sync.Semaphore(3)
+
+    suspend fun pageImage(pageUrl: String): String? {
+        if (!Http.isWebUrl(pageUrl)) return null
+        if (pageImages.containsKey(pageUrl)) return pageImages[pageUrl]
+        val u = pageLimit.withPermit {
+            withContext(app.pocketactions.ioDispatcher) {
+                runCatching {
+                    val r = Http.get(pageUrl, 10_000)
+                    if (r.code == 200) app.pocketactions.net.Scraper.parseProductPage(r.text(), pageUrl).imageUrl else null
+                }.getOrNull()
+            }
+        }
+        pageImages[pageUrl] = u
+        return u
     }
 
     private fun put(key: String, b: ImageBitmap) {

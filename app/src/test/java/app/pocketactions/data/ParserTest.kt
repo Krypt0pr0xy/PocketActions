@@ -196,4 +196,15 @@ class ParserTest {
         assertEquals(24.9, hits[0].regularPrice!!, 0.001)
         assertEquals("https://www.interdiscount.ch/i/2.jpg", hits[1].imageUrl)
     }
+
+    @Test fun lazyImages() {
+        val html = """<html><body>
+            <div class="tile"><a href="/de/product/sony-kopfhoerer-111"><picture><source srcset="/i/s1-200.webp 200w, /i/s1-400.webp 400w, /i/s1-800.webp 800w"><img src="data:image/gif;base64,R0l" alt="Sony Kopfhörer WH-1000"></picture></a><span>CHF 199.00</span></div>
+            <div class="tile"><img data-src="/i/b2.jpg" src="/static/placeholder.svg"><a href="/de/product/bose-kopfhoerer-222">Bose Kopfhörer QC</a><span>CHF 249.00</span></div>
+            </body></html>"""
+        val hits = Scraper.parseListingPage(html, Shops.byId("interdiscount")!!)
+        assertEquals(2, hits.size)
+        assertEquals("https://www.interdiscount.ch/i/s1-400.webp", hits[0].imageUrl)
+        assertEquals("https://www.interdiscount.ch/i/b2.jpg", hits[1].imageUrl)
+    }
 }

@@ -86,11 +86,13 @@ fun ShopFilterChips(a: app.pocketactions.AppState, modifier: Modifier = Modifier
 
 /** Produktbild (weisser Grund, ganzes Bild sichtbar) mit Platzhalter. */
 @Composable
-fun ProductImage(url: String?, size: Dp = 56.dp) {
-    var img by remember(url) { mutableStateOf<ImageBitmap?>(null) }
-    var done by remember(url) { mutableStateOf(url == null) }
-    LaunchedEffect(url) {
+fun ProductImage(url: String?, size: Dp = 56.dp, pageUrl: String? = null) {
+    var img by remember(url, pageUrl) { mutableStateOf<ImageBitmap?>(null) }
+    var done by remember(url, pageUrl) { mutableStateOf(url == null && pageUrl == null) }
+    LaunchedEffect(url, pageUrl) {
         if (url != null) img = Images.load(url, 300)
+        // Kein / defektes Bild in der Trefferliste: Bild der Produktseite verwenden
+        if (img == null && pageUrl != null) Images.pageImage(pageUrl)?.let { img = Images.load(it, 300) }
         done = true
     }
     val shape = MaterialTheme.shapes.small
