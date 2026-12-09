@@ -28,7 +28,7 @@ class Scraper(private val fetcher: (String) -> Http.Response = { Http.get(it) })
             val msg = e.message ?: e::class.simpleName ?: "Fehler"
             throw ScrapeException(if (msg.contains("timed out", true) || msg.contains("timeout", true)) "Zeitüberschreitung" else "Netzwerkfehler: $msg")
         }
-        if (r.code == 403 || r.code == 429 || r.code == 503) throw ScrapeException("Bot-Schutz", blocked = true)
+        if (r.code == 403 || r.code == 429 || r.code == 503) throw ScrapeException(BLOCKED, blocked = true)
         if (r.code >= 400) throw ScrapeException("HTTP ${r.code}")
         return r.text()
     }
@@ -51,6 +51,9 @@ class Scraper(private val fetcher: (String) -> Http.Response = { Http.get(it) })
     fun listing(shop: Shop, url: String, limit: Int = 60): List<SearchHit> = parseListingPage(fetch(url), shop, limit)
 
     companion object {
+        /** Meldung bei Bot-Schutz (HTTP 403/429/503). */
+        const val BLOCKED = "Bot-Schutz"
+
         private val json = Json { isLenient = true; ignoreUnknownKeys = true }
 
         /** "749", "1'299.90", "CHF 1 299.–", "12,50" -> Zahl. */

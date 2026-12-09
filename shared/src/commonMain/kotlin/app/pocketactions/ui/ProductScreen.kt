@@ -156,7 +156,11 @@ fun ProductScreen(a: AppState) {
                 }
                 ShopFilterChips(a, Modifier.padding(bottom = 4.dp))
                 if (shown.isEmpty()) Text(if (d.offers.isEmpty()) "Noch keine Angebote." else "Kein Angebot passt zum Filter.", color = cs.onSurfaceVariant)
-                for (o in shown) OfferRow(o, best, onOpen = { open(o.url) }, onLongPress = { removeOffer = o })
+                for (o in shown) OfferRow(o, best, onOpen = {
+                    // Gesperrt: im Browser der App öffnen, dort Captcha lösen; danach wird neu geprüft
+                    val sh = app.pocketactions.data.Shops.byId(o.shopId)
+                    if (o.error == app.pocketactions.net.Scraper.BLOCKED && sh != null) a.openBrowser(sh, o.url) else open(o.url)
+                }, onLongPress = { removeOffer = o })
                 Text(
                     "Antippen öffnet den Shop, lange drücken entfernt ein falsch erkanntes Angebot.",
                     style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 24.dp),
@@ -193,7 +197,7 @@ private fun OfferRow(o: Offer, best: Offer?, onOpen: () -> Unit, onLongPress: ()
                 ShopTagWithStore(o.shopId)
                 Spacer(Modifier.size(4.dp))
                 Text(
-                    o.error ?: o.lastChecked?.let { "geprüft ${Fmt.dateTime(it)}" } ?: "nie geprüft",
+                    (if (o.error == app.pocketactions.net.Scraper.BLOCKED) "Bot-Schutz – antippen, Captcha lösen" else o.error) ?: o.lastChecked?.let { "geprüft ${Fmt.dateTime(it)}" } ?: "nie geprüft",
                     style = MaterialTheme.typography.bodySmall, color = if (o.error != null) cs.error else cs.onSurfaceVariant,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )

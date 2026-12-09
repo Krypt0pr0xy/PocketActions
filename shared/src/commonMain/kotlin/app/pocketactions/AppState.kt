@@ -136,6 +136,7 @@ class AppState(val store: Store, private val scope: CoroutineScope, val monitor:
                 // Nach dem Browser (z. B. Captcha gelöst) gesperrte Shops neu versuchen
                 val sh = browserShop
                 if (sh != null && browserFrom == Screen.ADD) results.firstOrNull { it.shop.id == sh.id && it.hits.isEmpty() && !sh.browserSearchOnly }?.let { retryShop(it) }
+                if (browserFrom == Screen.PRODUCT && detail != null) refreshProduct()
                 if (sh != null && browserFrom == Screen.MAIN && dealShop == sh.id && dealHits[sh.id].isNullOrEmpty()) selectDealShop(sh.id, force = true)
             }
             else -> { screen = Screen.MAIN; detail = null; watch = null; reload() }
