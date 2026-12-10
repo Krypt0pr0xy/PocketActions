@@ -138,6 +138,10 @@ class ScreensTest {
         compose.mainClock.autoAdvance = false; idle()
         shot("05b-settings-app")
         compose.mainClock.autoAdvance = true
+        compose.onNodeWithText("Lebensmittel").performScrollTo()
+        compose.mainClock.autoAdvance = false; idle()
+        shot("05c0-settings-groceries")
+        compose.mainClock.autoAdvance = true
         compose.onNodeWithText("Baumarkt & Garten").performScrollTo()
         compose.mainClock.autoAdvance = false; idle()
         shot("05c-settings-shops")

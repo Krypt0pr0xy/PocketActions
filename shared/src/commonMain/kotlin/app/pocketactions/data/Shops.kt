@@ -27,7 +27,7 @@ class Shop(
 }
 
 enum class ShopKind(val label: String) {
-    ELEKTRONIK("Elektronik & Haushalt"), BAUMARKT("Baumarkt & Garten"), WARENHAUS("Warenhaus & Wohnen"), SPORT("Sport"), EIGENE("Eigene Shops"),
+    ELEKTRONIK("Elektronik & Haushalt"), LEBENSMITTEL("Lebensmittel"), BAUMARKT("Baumarkt & Garten"), WARENHAUS("Warenhaus & Wohnen"), SPORT("Sport"), EIGENE("Eigene Shops"),
 }
 
 /** Welche Shops die Suche und der Preisvergleich zeigen. */
@@ -173,16 +173,38 @@ object Shops {
             Regex("""^/shop/[a-z0-9\-]+_\d{7,}$"""), stores = true, kind = ShopKind.BAUMARKT, browserSearchOnly = true,
         ),
         Shop(
-            "migros", "Migros / Do it", 0xFFFF6600, listOf("www.migros.ch", "migros.ch"),
+            // Supermarkt und Do it + Garden; Suche und Aktionen lädt migros.ch per Script: Browser der App
+            "migros", "Migros", 0xFFFF6600, listOf("www.migros.ch", "migros.ch"),
             { "https://www.migros.ch/de/search?query=$it" },
-            "https://www.migros.ch/de/content/do-it-garden",
-            Regex("""^/(de|fr|it)/product/[^?#]+$"""), stores = true, kind = ShopKind.BAUMARKT, browserSearchOnly = true,
+            "https://www.migros.ch/de/offers/home",
+            Regex("""^/(de|fr|it)/product/[^?#]+$"""), stores = true, kind = ShopKind.LEBENSMITTEL, browserSearchOnly = true,
         ),
         Shop(
-            "coop", "Coop Bau+Hobby", 0xFFE5501E, listOf("www.coop.ch", "coop.ch"),
+            // Supermarkt und Bau+Hobby (coop.ch hat Bot-Schutz: Suche über den Browser der App)
+            "coop", "Coop", 0xFFE5501E, listOf("www.coop.ch", "coop.ch"),
             { "https://www.coop.ch/de/search/?text=$it" },
-            "https://www.coop.ch/de/aktionen/",
-            P_LINK, stores = true, kind = ShopKind.BAUMARKT,
+            "https://www.coop.ch/de/aktionen/aktuelle-aktionen/c/m_1011",
+            P_LINK, stores = true, kind = ShopKind.LEBENSMITTEL, browserSearchOnly = true,
+        ),
+        Shop(
+            // Aktionen und Produktseiten direkt, die Suche lädt per Script
+            "denner", "Denner", 0xFFE2001A, listOf("www.denner.ch", "denner.ch"),
+            { "https://www.denner.ch/de/search?q=$it" },
+            "https://www.denner.ch/de/aktionen",
+            Regex("""^/(de|fr|it)/.+~p\d+$"""), stores = true, kind = ShopKind.LEBENSMITTEL, browserSearchOnly = true,
+        ),
+        Shop(
+            // Angebote stehen als JSON in der Startseite, Produktseiten direkt; Suche per Script
+            "lidl", "Lidl", 0xFF0050AA, listOf("www.lidl.ch", "lidl.ch"),
+            { "https://www.lidl.ch/q/de-CH/search?q=$it" },
+            "https://www.lidl.ch/",
+            Regex("""^/p/de-CH/[^/]+/p\d+$"""), stores = true, kind = ShopKind.LEBENSMITTEL, browserSearchOnly = true,
+        ),
+        Shop(
+            "aldi", "Aldi", 0xFF00005F, listOf("www.aldi-suisse.ch", "aldi-suisse.ch"),
+            { "https://www.aldi-suisse.ch/de/search?q=$it" },
+            "https://www.aldi-suisse.ch/de/aktionen-und-angebote",
+            Regex("""^/de/p/.+$"""), stores = true, kind = ShopKind.LEBENSMITTEL, browserSearchOnly = true,
         ),
         Shop(
             "manor", "Manor", 0xFFD0021B, listOf("www.manor.ch", "manor.ch"),

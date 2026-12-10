@@ -41,14 +41,14 @@ class Scraper(private val fetcher: (String) -> Http.Response = { Http.get(it) })
 
     fun search(shop: Shop, query: String, limit: Int = 8): List<SearchHit> {
         if (shop.browserSearchOnly) throw ScrapeException("Suche im Browser")
-        return parseListingPage(fetch(shop.searchUrl(query)), shop, limit)
+        return parseListingAny(fetch(shop.searchUrl(query)), shop, limit)
     }
 
 
-    fun deals(shop: Shop, limit: Int = 60): List<SearchHit> = parseListingPage(fetch(shop.dealsUrl), shop, limit)
+    fun deals(shop: Shop, limit: Int = 60): List<SearchHit> = parseListingAny(fetch(shop.dealsUrl), shop, limit)
 
     /** Beliebige Listen-Seite eines Shops (Kategorie, Marke, Aktionen) – für beobachtete Kategorien. */
-    fun listing(shop: Shop, url: String, limit: Int = 60): List<SearchHit> = parseListingPage(fetch(url), shop, limit)
+    fun listing(shop: Shop, url: String, limit: Int = 60): List<SearchHit> = parseListingAny(fetch(url), shop, limit)
 
     companion object {
         /** Meldung bei Bot-Schutz (HTTP 403/429/503). */
@@ -185,6 +185,46 @@ class Scraper(private val fetcher: (String) -> Http.Response = { Http.get(it) })
 
         private fun key(url: String) = ((Fmt.host(url) ?: "") + Fmt.path(url)).lowercase()
 
+        /** Link-Muster des Shops; findet es kaum etwas, die allgemeine Kachel-Erkennung. */
+        fun parseListingAny(body: String, shop: Shop, limit: Int = 30): List<SearchHit> {
+            val strict = parseListingPage(body, shop, limit)
+            if (strict.size >= 3) return strict
+            val generic = parseListingGeneric(body, shop, limit)
+            if (generic.size >= 3) return generic
+            return parseEmbeddedProducts(body, shop, limit).ifEmpty { generic.ifEmpty { strict } }
+        }
+
+        private val EMB_URL = Regex(""""canonicalUrl":"(/[^"]+)"""")
+        private val EMB_TITLE = Regex(""""fullTitle":"([^"]+)"""")
+        private val EMB_IMAGE = Regex(""""image":"(https?://[^"]+)"""")
+        private val EMB_PRICE = Regex(""""price":(\d+(?:\.\d+)?)""")
+        private val EMB_OLD = Regex(""""oldPrice":(\d+(?:\.\d+)?)""")
+
+        /**
+         * Produkte, die nur als JSON in der Seite stehen (z. B. Lidl): je "canonicalUrl" eines
+         * Produkt-Links Titel, Bild und Preis aus den Feldern davor (bis zum vorherigen Produkt).
+         */
+        fun parseEmbeddedProducts(body: String, shop: Shop, limit: Int = 60): List<SearchHit> {
+            val s = body.replace("&quot;", "\"").replace("\\u002F", "/")
+            val hits = LinkedHashMap<String, SearchHit>()
+            var from = 0
+            for (m in EMB_URL.findAll(s)) {
+                if (hits.size >= limit) break
+                val path = m.groupValues[1]
+                val start = maxOf(from, m.range.first - 6000)
+                from = m.range.last
+                if (!shop.productLink.matches(path)) continue
+                val w = s.substring(start, m.range.first)
+                val title = EMB_TITLE.findAll(w).lastOrNull()?.groupValues?.get(1) ?: continue
+                val price = EMB_PRICE.findAll(w).lastOrNull()?.groupValues?.get(1)?.toDoubleOrNull()
+                val old = EMB_OLD.findAll(w).lastOrNull()?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { price != null && it > price * 1.001 }
+                val img = EMB_IMAGE.findAll(w).lastOrNull()?.groupValues?.get(1)
+                val url = Fmt.resolve(shop.baseUrl, path)
+                hits.putIfAbsent(key(url), SearchHit(shop.id, url, title, img, price, old))
+            }
+            return hits.values.toList()
+        }
+
         /** Such-/Aktionsseiten: zuerst JSON-LD ItemList, danach Links, die wie Produkt-Links aussehen. */
         fun parseListingPage(body: String, shop: Shop, limit: Int = 30): List<SearchHit> {
             val doc = Ksoup.parse(html = body, baseUri = shop.baseUrl)
@@ -237,7 +277,10 @@ class Scraper(private val fetcher: (String) -> Http.Response = { Http.get(it) })
 
         private val PLACEHOLDER = Regex("""(?i)(placeholder|blank|spacer|transparent|1x1|pixel|loading|lazy)[^/]*\.(gif|png|svg)|\.svg(\?|$)""")
 
-        private fun okImage(u: String?): Boolean = !u.isNullOrBlank() && !u.startsWith("data:") && !PLACEHOLDER.containsMatchIn(u)
+        /** Kleine Zusatzbilder in Kacheln (Labels, Siegel, Logos) sind kein Produktbild. */
+        private val NOT_PRODUCT_IMAGE = Regex("""(?i)(eco-labels?|/labels?/|siegel|badge|logo|icon|flag)""")
+
+        private fun okImage(u: String?): Boolean = !u.isNullOrBlank() && !u.startsWith("data:") && !PLACEHOLDER.containsMatchIn(u) && !NOT_PRODUCT_IMAGE.containsMatchIn(u)
 
         /** Erster Eintrag eines srcset ("a.jpg 320w, b.jpg 640w" -> a.jpg; bevorzugt eine mittlere Grösse). */
         private fun fromSrcset(v: String?): String? {

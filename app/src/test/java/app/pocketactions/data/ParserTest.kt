@@ -91,7 +91,7 @@ class ParserTest {
     }
 
     @Test fun shopFilter() {
-        assertEquals(23, Shops.builtin.size)
+        assertEquals(26, Shops.builtin.size)
         assertEquals(Shops.all.size, Shops.all.map { it.id }.toSet().size)
         assertTrue(app.pocketactions.data.ShopFilter.STORE.accepts(Shops.byId("jumbo")!!))
         assertTrue(!app.pocketactions.data.ShopFilter.STORE.accepts(Shops.byId("brack")!!))
@@ -206,5 +206,27 @@ class ParserTest {
         assertEquals(2, hits.size)
         assertEquals("https://www.interdiscount.ch/i/s1-400.webp", hits[0].imageUrl)
         assertEquals("https://www.interdiscount.ch/i/b2.jpg", hits[1].imageUrl)
+    }
+
+    @Test fun groceries() {
+        val denner = Shops.byId("denner")!!
+        val dd = Scraper.parseListingAny(page("denner_deals.html"), denner, 60)
+        assertTrue(dd.size >= 20)
+        assertTrue(dd.all { denner.productLink.matches(Fmt.path(it.url)) })
+        assertTrue(dd.count { it.isOnSale } >= 5)
+        val dp = Scraper.parseProductPage(page("denner_product.html"), "https://www.denner.ch/de/aktionen/ip-suisse-butterzopf~p1100428")
+        assertEquals(1.95, dp.price!!, 0.001)
+
+        val lidl = Shops.byId("lidl")!!
+        val ld = Scraper.parseListingAny(page("lidl_deals.html"), lidl, 200)
+        assertTrue(ld.size >= 50)
+        val orangen = ld.first { it.name == "Bio Orangen" }
+        assertEquals("https://www.lidl.ch/p/de-CH/bio-orangen/p10063222", orangen.url)
+        assertNotNull(orangen.price); assertNotNull(orangen.imageUrl)
+        assertTrue(Scraper.parseListingAny(page("lidl_home.html"), lidl, 60).size >= 5)
+        val lp = Scraper.parseProductPage(page("lidl_product.html"), "https://www.lidl.ch/p/de-CH/bio-orangen/p10063222")
+        assertEquals(1.69, lp.price!!, 0.001)
+        assertEquals("Bio Orangen", lp.name)
+        println("GROC denner ${dd.take(2)}; lidl ${ld.take(2)}; orangen $orangen")
     }
 }

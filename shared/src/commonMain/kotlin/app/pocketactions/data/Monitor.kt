@@ -40,7 +40,10 @@ class PriceMonitor(val store: Store, val scraper: Scraper = Scraper(), private v
     }
 
     private fun scrapedFromHit(hit: SearchHit): ScrapedProduct = try {
-        scraper.scrapeProduct(hit.url)
+        // Produktseite ohne lesbaren Preis (z. B. nur Aktionspreis in der Liste): Werte des Treffers
+        scraper.scrapeProduct(hit.url).let { sp ->
+            if (sp.price != null) sp else sp.copy(name = sp.name ?: hit.name, imageUrl = sp.imageUrl ?: hit.imageUrl, price = hit.price, regularPrice = hit.regularPrice)
+        }
     } catch (e: ScrapeException) {
         if (hit.name == null) throw e
         ScrapedProduct(hit.url, hit.name, hit.imageUrl, price = hit.price, regularPrice = hit.regularPrice)
