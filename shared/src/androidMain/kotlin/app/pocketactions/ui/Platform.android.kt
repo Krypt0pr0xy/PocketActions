@@ -46,18 +46,16 @@ actual fun rememberClipboard(): () -> String? {
 
 @Composable
 actual fun rememberScanner(onResult: (String) -> Unit): (() -> Unit)? {
+    val context = LocalContext.current
     val cb = androidx.compose.runtime.rememberUpdatedState(onResult)
-    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(com.journeyapps.barcodescanner.ScanContract()) { r ->
-        r.contents?.takeIf { it.isNotBlank() }?.let { cb.value(it) }
-    }
-    return remember(launcher) {
+    return remember(context) {
         {
-            launcher.launch(
-                com.journeyapps.barcodescanner.ScanOptions()
-                    .setPrompt("Barcode (EAN) oder QR-Code scannen")
-                    .setBeepEnabled(false)
-                    .setOrientationLocked(false),
-            )
+            // Scanner-Oberfläche und Kamera laufen in den Google-Play-Diensten (keine Berechtigung in der App)
+            com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(context).startScan()
+                .addOnSuccessListener { b -> b.rawValue?.takeIf { it.isNotBlank() }?.let { cb.value(it) } }
+                .addOnFailureListener { e ->
+                    android.widget.Toast.makeText(context, "Scanner nicht verfügbar (Google-Play-Dienste): ${e.message}", android.widget.Toast.LENGTH_LONG).show()
+                }
         }
     }
 }

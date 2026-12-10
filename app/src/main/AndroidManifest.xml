@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Scanner läuft in den Google-Play-Diensten: keine Kamera-Berechtigung für die App -->
+    <uses-permission android:name="android.permission.CAMERA" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Update direkt aus der App (Einstellungen → Nach Updates suchen) -->
@@ -18,11 +20,8 @@
         android:usesCleartextTraffic="false"
         android:theme="@style/Theme.PocketActions"
         tools:targetApi="35">
-        <!-- Scanner (zxing): hochkant statt quer -->
-        <activity
-            android:name="com.journeyapps.barcodescanner.CaptureActivity"
-            android:screenOrientation="fullSensor"
-            tools:replace="screenOrientation" />
+        <!-- Scanner-Modul der Play-Dienste gleich bei der Installation laden -->
+        <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
