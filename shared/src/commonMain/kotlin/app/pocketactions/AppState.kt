@@ -55,7 +55,7 @@ class ShopResult(val shop: Shop) {
     var hits by mutableStateOf<List<SearchHit>>(emptyList())
     var error by mutableStateOf<String?>(null)
     var loading by mutableStateOf(true)
-    /** Bot-Schutz: im Browser der App öffnen (Captcha lösen), danach erneut versuchen. */
+    /** Bot-Schutz: im Browser der App öffnen (dort Treffer übernehmen), danach erneut versuchen. */
     var blocked by mutableStateOf(false)
 }
 
@@ -133,7 +133,7 @@ class AppState(val store: Store, private val scope: CoroutineScope, val monitor:
             Screen.MAIN -> {}
             Screen.BROWSER -> {
                 screen = browserFrom
-                // Nach dem Browser (z. B. Captcha gelöst) gesperrte Shops neu versuchen
+                // Nach dem Browser gesperrte Shops neu versuchen
                 val sh = browserShop
                 if (sh != null && browserFromSearch) results.firstOrNull { it.shop.id == sh.id && it.hits.isEmpty() && !sh.browserSearchOnly }?.let { retryShop(it) }
                 if (browserFrom == Screen.PRODUCT && detail != null) refreshProduct()

@@ -194,7 +194,7 @@ private fun ShopResultHeader(a: AppState, r: app.pocketactions.ShopResult) {
         r.error?.let { e ->
             Text(e, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             TextButton(onClick = { a.openBrowser(r.shop, r.shop.searchUrl(a.lastQuery)) }) {
-                Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(16.dp)); Spacer(Modifier.size(4.dp)); Text(if (r.blocked) "Captcha lösen" else "Im Browser", maxLines = 1, softWrap = false)
+                Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(16.dp)); Spacer(Modifier.size(4.dp)); Text("Im Browser", maxLines = 1, softWrap = false)
             }
         }
     }
