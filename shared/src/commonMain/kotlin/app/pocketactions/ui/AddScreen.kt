@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -120,15 +121,21 @@ fun AddScreen(a: AppState, bottomBar: @Composable () -> Unit) {
 @Composable
 private fun SearchTab(a: AppState) {
     val focus = LocalFocusManager.current
+    val scan = rememberScanner { a.handleScan(it) }
     val open = rememberOpenUrl()
     val cs = MaterialTheme.colorScheme
     LazyColumn(Modifier.testTag("searchList"), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
             OutlinedTextField(
                 a.query, { a.query = it }, Modifier.fillMaxWidth().padding(16.dp), singleLine = true,
-                placeholder = { Text("Produktname oder EAN, z. B. \"Sony WH-1000XM5\"", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                placeholder = { Text("Produktname, EAN oder scannen", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(Icons.Filled.Search, null) },
-                trailingIcon = { IconButton(onClick = { focus.clearFocus(); a.search() }) { Icon(Icons.AutoMirrored.Filled.ArrowForward, "Suchen") } },
+                trailingIcon = {
+                    Row {
+                        scan?.let { IconButton(onClick = { focus.clearFocus(); it() }) { Icon(Icons.Filled.QrCodeScanner, "Barcode / QR-Code scannen") } }
+                        IconButton(onClick = { focus.clearFocus(); a.search() }) { Icon(Icons.AutoMirrored.Filled.ArrowForward, "Suchen") }
+                    }
+                },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); a.search() }),
             )
@@ -244,12 +251,18 @@ private fun CategoryTab(a: AppState) {
 @Composable
 private fun LinkTab(a: AppState) {
     val paste = rememberClipboard()
+    val scan = rememberScanner { a.handleScan(it) }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Füge den Link einer Produktseite ein. Tipp: In der Shop-App oder im Browser auf \"Teilen\" tippen und PocketActions wählen – dann geht es automatisch.")
         OutlinedTextField(
             a.urlText, { a.urlText = it }, Modifier.fillMaxWidth(), singleLine = true,
             label = { Text("Produkt-Link") }, placeholder = { Text("https://www.brack.ch/…") },
-            trailingIcon = { IconButton(onClick = { paste()?.let { t -> Fmt.extractUrl(t)?.let { a.urlText = it } } }) { Icon(Icons.Filled.ContentPaste, "Aus Zwischenablage einfügen") } },
+            trailingIcon = {
+                Row {
+                    scan?.let { IconButton(onClick = it) { Icon(Icons.Filled.QrCodeScanner, "QR-Code scannen") } }
+                    IconButton(onClick = { paste()?.let { t -> Fmt.extractUrl(t)?.let { a.urlText = it } } }) { Icon(Icons.Filled.ContentPaste, "Aus Zwischenablage einfügen") }
+                }
+            },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { a.addUrl() }),
         )

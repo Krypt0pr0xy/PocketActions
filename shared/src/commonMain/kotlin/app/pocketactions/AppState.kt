@@ -179,6 +179,21 @@ class AppState(val store: Store, private val scope: CoroutineScope, val monitor:
     /** Toppreise-Produktseite aus dem Browser der App übernehmen (Preise aller bekannten Shops). */
     fun addFromToppreise(url: String, html: String) = runAdd { monitor.addFromToppreise(url, html) }
 
+    /**
+     * Ergebnis des Scanners: EAN/Barcode -> in allen Shops suchen; Link eines Shops -> hinzufügen;
+     * Toppreise-Link -> im Browser der App; anderer Link -> in den Reiter Link; sonst Text suchen.
+     */
+    fun handleScan(raw: String) {
+        val code = raw.trim()
+        val url = Fmt.extractUrl(code)
+        when {
+            url != null && app.pocketactions.net.Toppreise.shop.matches(url) -> openBrowser(app.pocketactions.net.Toppreise.shop, url)
+            url != null && Shops.forUrl(url) != null -> { addTab = 1; urlText = url; addUrl() }
+            url != null -> { addTab = 1; urlText = url; say("Link gescannt – \"Hinzufügen\" tippen, um den Shop zu übernehmen") }
+            else -> { addTab = 0; query = code; search() }
+        }
+    }
+
     /** Reiter "Suche" öffnen (Suchen / Link / Kategorie). Ergebnisse bleiben erhalten. */
     fun openAdd(tab: Int = 0) {
         addTab = tab

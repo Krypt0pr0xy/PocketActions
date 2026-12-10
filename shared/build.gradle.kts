@@ -30,6 +30,7 @@ kotlin {
         androidMain.dependencies {
             api("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
             implementation("androidx.activity:activity-compose:1.10.1")
+            implementation("com.journeyapps:zxing-android-embedded:4.3.0")   // Barcode-/QR-Scanner (Apache 2.0, ohne Google-Dienste)
         }
     }
 }

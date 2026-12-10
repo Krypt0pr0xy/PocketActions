@@ -18,6 +18,11 @@
         android:usesCleartextTraffic="false"
         android:theme="@style/Theme.PocketActions"
         tools:targetApi="35">
+        <!-- Scanner (zxing): hochkant statt quer -->
+        <activity
+            android:name="com.journeyapps.barcodescanner.CaptureActivity"
+            android:screenOrientation="fullSensor"
+            tools:replace="screenOrientation" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

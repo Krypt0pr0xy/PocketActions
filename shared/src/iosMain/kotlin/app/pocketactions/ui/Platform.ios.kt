@@ -31,3 +31,6 @@ actual fun rememberOpenUrl(): (String) -> Unit = { url ->
 
 @Composable
 actual fun rememberClipboard(): () -> String? = { UIPasteboard.generalPasteboard.string }
+
+@androidx.compose.runtime.Composable
+actual fun rememberScanner(onResult: (String) -> Unit): (() -> Unit)? = null

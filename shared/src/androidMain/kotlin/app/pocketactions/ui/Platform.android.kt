@@ -43,3 +43,21 @@ actual fun rememberClipboard(): () -> String? {
         }
     }
 }
+
+@Composable
+actual fun rememberScanner(onResult: (String) -> Unit): (() -> Unit)? {
+    val cb = androidx.compose.runtime.rememberUpdatedState(onResult)
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(com.journeyapps.barcodescanner.ScanContract()) { r ->
+        r.contents?.takeIf { it.isNotBlank() }?.let { cb.value(it) }
+    }
+    return remember(launcher) {
+        {
+            launcher.launch(
+                com.journeyapps.barcodescanner.ScanOptions()
+                    .setPrompt("Barcode (EAN) oder QR-Code scannen")
+                    .setBeepEnabled(false)
+                    .setOrientationLocked(false),
+            )
+        }
+    }
+}

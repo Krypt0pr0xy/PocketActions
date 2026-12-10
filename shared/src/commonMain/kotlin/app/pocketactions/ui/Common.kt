@@ -160,3 +160,7 @@ expect fun rememberOpenUrl(): (String) -> Unit
 /** Text aus der Zwischenablage (Plattform). */
 @Composable
 expect fun rememberClipboard(): () -> String?
+
+/** Barcode-/QR-Scanner der Plattform: liefert eine Start-Funktion, oder null wenn es keinen gibt. */
+@Composable
+expect fun rememberScanner(onResult: (String) -> Unit): (() -> Unit)?
