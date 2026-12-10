@@ -27,6 +27,11 @@ android {
         versionName = "2.10.2"
         // Build-Zeitpunkt (scripts/publish-apk.sh): jede veröffentlichte APK gilt als Update
         manifestPlaceholders["buildId"] = providers.gradleProperty("buildId").getOrElse("0")
+        // Testversion neben der normalen App (eigene Paket-ID), z. B. für Play-Protect-Prüfungen: -Pplaytest
+        if (providers.gradleProperty("playtest").isPresent) {
+            applicationIdSuffix = ".playtest"
+            versionNameSuffix = "-test"
+        }
     }
 
     signingConfigs {
