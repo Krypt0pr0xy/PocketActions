@@ -28,8 +28,8 @@ android {
         // Build-Zeitpunkt (scripts/publish-apk.sh): jede veröffentlichte APK gilt als Update
         manifestPlaceholders["buildId"] = providers.gradleProperty("buildId").getOrElse("0")
         // Testversion neben der normalen App (eigene Paket-ID), z. B. für Play-Protect-Prüfungen: -Pplaytest
-        if (providers.gradleProperty("playtest").isPresent) {
-            applicationIdSuffix = ".playtest"
+        providers.gradleProperty("playtest").orNull?.let { t ->
+            applicationIdSuffix = "." + t.ifEmpty { "playtest" }.replace(Regex("[^a-z0-9]"), "")
             versionNameSuffix = "-test"
         }
     }
