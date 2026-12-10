@@ -209,6 +209,30 @@ class Store(private val dir: KFile) {
 
     suspend fun clearAll() = write { products.clear(); offers.clear(); history.clear(); watches.clear() }
 
+    // --- Datensicherung -------------------------------------------------------
+    /** Warenkorb, Preisverlauf, beobachtete Kategorien und Einstellungen als eine JSON-Datei. */
+    suspend fun exportJson(): String = withContext(ioDispatcher) {
+        lock.withLock {
+            buildJsonObject {
+                put("pocketactionsBackup", 1)
+                put("basket", if (dbFile.exists()) Json.parseToJsonElement(dbFile.readText()) else JsonObject(emptyMap()))
+                put("settings", if (settingsFile.exists()) Json.parseToJsonElement(settingsFile.readText()) else JsonObject(emptyMap()))
+            }.toString()
+        }
+    }
+
+    /** Ersetzt alle Daten durch eine Sicherung aus [exportJson]; danach [loadSettings] neu lesen. */
+    suspend fun importJson(text: String) = withContext(ioDispatcher) {
+        val root = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull()
+        if (root == null || root.int("pocketactionsBackup") == null) throw IllegalArgumentException("Keine PocketActions-Datensicherung")
+        val basket = root["basket"] as? JsonObject ?: throw IllegalArgumentException("Sicherung ohne Warenkorb")
+        lock.withLock {
+            dbFile.writeAtomic(basket.toString())
+            (root["settings"] as? JsonObject)?.takeIf { it.isNotEmpty() }?.let { settingsFile.writeAtomic(it.toString()) }
+            loadedAt = -1L
+        }
+    }
+
     // --- Einstellungen ---------------------------------------------------------
     fun loadSettings(): Settings {
         if (!settingsFile.exists()) return Settings().also { Shops.custom = emptyList() }

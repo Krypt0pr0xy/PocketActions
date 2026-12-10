@@ -59,3 +59,32 @@ actual fun rememberScanner(onResult: (String) -> Unit): (() -> Unit)? {
         }
     }
 }
+
+@Composable
+actual fun rememberSaveFile(onDone: (Boolean) -> Unit): ((name: String, content: String) -> Unit)? {
+    val context = LocalContext.current
+    val done = androidx.compose.runtime.rememberUpdatedState(onDone)
+    val pending = remember { arrayOfNulls<String>(1) }
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        val text = pending[0]; pending[0] = null
+        if (uri == null || text == null) { done.value(false); return@rememberLauncherForActivityResult }
+        val ok = runCatching { context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.encodeToByteArray()) } }.isSuccess
+        done.value(ok)
+    }
+    return remember(launcher) { { name, content -> pending[0] = content; launcher.launch(name) } }
+}
+
+@Composable
+actual fun rememberOpenFile(onText: (String) -> Unit): (() -> Unit)? {
+    val context = LocalContext.current
+    val cb = androidx.compose.runtime.rememberUpdatedState(onText)
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching { context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() } }.getOrNull()?.let { cb.value(it) }
+    }
+    return remember(launcher) { { launcher.launch(arrayOf("application/json", "application/octet-stream", "text/*", "*/*")) } }
+}

@@ -8,10 +8,11 @@ cd "$(dirname "$0")/.."
 BUILD_ID=$(date +%s)
 if [ "${1:-}" = "--no-build" ]; then BUILD_ID=0; else ./gradlew -q :app:assembleRelease -PbuildId="$BUILD_ID"; fi
 APK=app/build/outputs/apk/release/app-release.apk
-# Eigener Release-Schlüssel mit Schlüsselwechsel vom früheren Debug-Schlüssel (APK-Signatur v3,
-# Android 9+): installierte Versionen lassen sich weiter aktualisieren, Play Protect sieht den
-# öffentlichen Debug-Schlüssel nicht mehr als Signierer. Schlüssel liegen in keystore/ (nicht in git).
-if [ "${1:-}" != "--no-build" ] && [ -f keystore.properties ] && [ -f keystore/lineage.bin ]; then
+# Normale Builds (Paket app.pocketactions.ch): nur der eigene Release-Schlüssel (Gradle).
+# LEGACY=1 (altes Paket app.pocketactions, nur für den Daten-Export): Schlüsselwechsel vom
+# früheren Debug-Schlüssel (Signatur v3), damit es über die alte App installiert werden kann.
+# Schlüssel liegen in keystore/ (nicht in git).
+if [ -n "${LEGACY:-}" ] && [ -f keystore.properties ] && [ -f keystore/lineage.bin ]; then
   SIGNER=$(ls -d "$(grep -oP 'sdk.dir=\K.*' local.properties)"/build-tools/* | sort -V | tail -1)/apksigner
   PW=$(grep -oP 'storePassword=\K.*' keystore.properties)
   "$SIGNER" sign --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \

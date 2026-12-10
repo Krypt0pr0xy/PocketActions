@@ -535,6 +535,17 @@ class AppState(val store: Store, private val scope: CoroutineScope, val monitor:
         if (shopsChanged) loadDeals()
     }
 
+    /** Datensicherung als Text (für Datei speichern / teilen). */
+    suspend fun exportData(): String = store.exportJson()
+
+    fun importData(text: String) = launchSafe {
+        store.importJson(text)
+        settings = store.loadSettings()
+        onSettingsChanged(settings)
+        reload(); loadBasketDeals()
+        say("Daten wiederhergestellt: ${items.size.coerceAtLeast(store.products().size)} Artikel")
+    }
+
     fun loadDemo(done: () -> Unit) = launchSafe {
         try { loadDemoData(store, nowMillis()); say("Demo-Daten geladen") } finally { reload(); loadBasketDeals(); done() }
     }

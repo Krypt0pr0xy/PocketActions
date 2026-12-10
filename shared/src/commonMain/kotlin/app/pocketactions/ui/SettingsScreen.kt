@@ -18,6 +18,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Restore
+import kotlinx.coroutines.launch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,6 +55,7 @@ import app.pocketactions.data.ThemeStyle
 fun SettingsScreen(a: AppState, bottomBar: @Composable () -> Unit) {
     val st = a.settings
     var confirm by remember { mutableStateOf<String?>(null) }
+    var pendingImport by remember { mutableStateOf<String?>(null) }
     var working by remember { mutableStateOf(false) }
     val cs = MaterialTheme.colorScheme
     Scaffold(
@@ -135,6 +139,13 @@ fun SettingsScreen(a: AppState, bottomBar: @Composable () -> Unit) {
                 }
 
                 Header("Daten", Modifier.padding(top = 8.dp))
+                val scope = androidx.compose.runtime.rememberCoroutineScope()
+                val saveFile = rememberSaveFile { ok -> a.message = if (ok) "Datensicherung gespeichert" else "Nicht gespeichert" }
+                val openFile = rememberOpenFile { text -> pendingImport = text; confirm = "import" }
+                if (saveFile != null) Action(Icons.Outlined.Save, "Daten exportieren", "Warenkorb, Preisverlauf und Einstellungen als Datei sichern") {
+                    scope.launch { saveFile("PocketActions-Sicherung-${app.pocketactions.Fmt.dateTime(app.pocketactions.nowMillis()).replace(Regex("[^0-9]"), "")}.json", a.exportData()) }
+                }
+                if (openFile != null) Action(Icons.Outlined.Restore, "Daten importieren", "Datensicherung laden (ersetzt die aktuellen Daten)") { openFile() }
                 Action(Icons.Outlined.Science, "Demo-Daten laden", "Beispielartikel mit 6 Monaten Preisverlauf") { confirm = "demo" }
                 Action(Icons.Outlined.DeleteForever, "Alle Daten löschen", "Warenkorb und gesamte Preishistorie") { confirm = "clear" }
                 Header("App", Modifier.padding(top = 8.dp))
@@ -152,6 +163,9 @@ fun SettingsScreen(a: AppState, bottomBar: @Composable () -> Unit) {
     when (confirm) {
         "demo" -> ConfirmDialog("Demo-Daten laden?", "Es werden Beispielartikel mit simulierter Preishistorie hinzugefügt.", "Laden", { confirm = null }) {
             confirm = null; working = true; a.loadDemo { working = false }
+        }
+        "import" -> ConfirmDialog("Daten importieren?", "Warenkorb, Preisverlauf und Einstellungen werden durch die Sicherung ersetzt.", "Importieren", { confirm = null; pendingImport = null }) {
+            confirm = null; pendingImport?.let { a.importData(it) }; pendingImport = null
         }
         "clear" -> ConfirmDialog("Alles löschen?", "Warenkorb und gesamte Preishistorie werden gelöscht.", "Löschen", { confirm = null }) {
             confirm = null; working = true; a.clearAll { working = false }

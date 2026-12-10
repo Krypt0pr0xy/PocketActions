@@ -164,3 +164,11 @@ expect fun rememberClipboard(): () -> String?
 /** Barcode-/QR-Scanner der Plattform: liefert eine Start-Funktion, oder null wenn es keinen gibt. */
 @Composable
 expect fun rememberScanner(onResult: (String) -> Unit): (() -> Unit)?
+
+/** Datei speichern (Dateiauswahl der Plattform): liefert eine Funktion (Dateiname, Inhalt), oder null. */
+@Composable
+expect fun rememberSaveFile(onDone: (Boolean) -> Unit): ((name: String, content: String) -> Unit)?
+
+/** Textdatei öffnen (Dateiauswahl der Plattform), oder null. */
+@Composable
+expect fun rememberOpenFile(onText: (String) -> Unit): (() -> Unit)?

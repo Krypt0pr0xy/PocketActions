@@ -19,7 +19,9 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "app.pocketactions"
+        // Neuer Paketname ab 2.11: "app.pocketactions" stuft Google Play Protect als schädlich ein
+        // (frühere Debug-Signatur + Cookie-Teilen). -Plegacy baut für den alten Namen (Daten-Export).
+        applicationId = if (providers.gradleProperty("legacy").isPresent) "app.pocketactions" else "app.pocketactions.ch"
         minSdk = 28
         targetSdk = 35
         // versionCode = major * 10000 + minor * 100 + patch

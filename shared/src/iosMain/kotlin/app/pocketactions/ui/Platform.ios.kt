@@ -34,3 +34,9 @@ actual fun rememberClipboard(): () -> String? = { UIPasteboard.generalPasteboard
 
 @androidx.compose.runtime.Composable
 actual fun rememberScanner(onResult: (String) -> Unit): (() -> Unit)? = null
+
+@androidx.compose.runtime.Composable
+actual fun rememberSaveFile(onDone: (Boolean) -> Unit): ((name: String, content: String) -> Unit)? = null
+
+@androidx.compose.runtime.Composable
+actual fun rememberOpenFile(onText: (String) -> Unit): (() -> Unit)? = null
