@@ -7,8 +7,8 @@
     <uses-permission android:name="android.permission.CAMERA" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Update direkt aus der App (Einstellungen → Nach Updates suchen) -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Keine Installations-Berechtigung: Updates werden im Browser geladen (Play Protect) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
 
     <application
         android:allowBackup="false"
@@ -43,14 +43,5 @@
         <!-- Build-Zeitpunkt für die Update-Prüfung (scripts/publish-apk.sh setzt -PbuildId) -->
         <meta-data android:name="pocketactions.buildId" android:value="${buildId}" />
 
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.files"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
-        </provider>
     </application>
 </manifest>

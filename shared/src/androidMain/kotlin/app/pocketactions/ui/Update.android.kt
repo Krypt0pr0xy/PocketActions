@@ -1,11 +1,6 @@
 package app.pocketactions.ui
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -16,9 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import app.pocketactions.update.Updater
 import kotlinx.coroutines.launch
 
@@ -27,7 +20,6 @@ private sealed interface UpState {
     data object Checking : UpState
     data object Current : UpState
     data class Found(val r: Updater.Release) : UpState
-    data class Loading(val p: Float) : UpState
     data class Failed(val msg: String) : UpState
 }
 
@@ -40,7 +32,6 @@ actual fun appVersion(): String {
 @Composable
 actual fun UpdateCheck(auto: Boolean) {
     val ctx = LocalContext.current
-    if (!remember { Updater.enabled(ctx) }) return
     val scope = rememberCoroutineScope()
     var st by remember { mutableStateOf<UpState>(UpState.Idle) }
     val check: () -> Unit = {
@@ -53,7 +44,7 @@ actual fun UpdateCheck(auto: Boolean) {
         }
     }
     if (auto) LaunchedEffect(Unit) { check() }
-    else OutlinedButton(onClick = check, enabled = st !is UpState.Checking && st !is UpState.Loading) {
+    else OutlinedButton(onClick = check, enabled = st !is UpState.Checking) {
         Text(if (st is UpState.Checking) "Suche Update …" else "Nach Updates suchen")
     }
 
@@ -62,30 +53,14 @@ actual fun UpdateCheck(auto: Boolean) {
         is UpState.Found -> AlertDialog(
             onDismissRequest = close,
             title = { Text("Update verfügbar") },
-            text = { Text("Version ${s.r.versionName + if (s.r.commit.isNotEmpty()) " (${s.r.commit})" else ""} ist verfügbar.") },
+            text = { Text("Version ${s.r.versionName + if (s.r.commit.isNotEmpty()) " (${s.r.commit})" else ""} ist verfügbar. Sie wird im Browser geladen, danach die Datei öffnen und installieren.") },
             confirmButton = {
                 TextButton(onClick = {
-                    st = UpState.Loading(0f)
-                    scope.launch {
-                        runCatching { Updater.download(ctx, s.r) { p -> st = UpState.Loading(p) } }
-                            .onSuccess { f -> close(); runCatching { Updater.install(ctx, f) }.onFailure { e -> st = UpState.Failed(e.message ?: e.toString()) } }
-                            .onFailure { e -> st = UpState.Failed(e.message ?: e.toString()) }
-                    }
-                }) { Text("Installieren") }
+                    close()
+                    runCatching { Updater.open(ctx, s.r) }.onFailure { e -> st = UpState.Failed(e.message ?: e.toString()) }
+                }) { Text("Herunterladen") }
             },
             dismissButton = { TextButton(onClick = close) { Text("Später") } },
-        )
-        is UpState.Loading -> AlertDialog(
-            onDismissRequest = {},
-            title = { Text("Update wird geladen") },
-            text = {
-                Column {
-                    LinearProgressIndicator(progress = { s.p }, modifier = Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(8.dp))
-                    Text("${(s.p * 100).toInt()} %", color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            },
-            confirmButton = {},
         )
         is UpState.Current -> AlertDialog(
             onDismissRequest = close,
