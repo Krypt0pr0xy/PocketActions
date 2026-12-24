@@ -8,3 +8,7 @@ keystore.properties
 *.iml
 *.apk
 keystore/
+
+# iOS (xcodegen)
+iosApp/*.xcodeproj/
+build/ios/

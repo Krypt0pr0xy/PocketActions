@@ -220,7 +220,7 @@ class Scraper(private val fetcher: (String) -> Http.Response = { Http.get(it) })
                 val old = EMB_OLD.findAll(w).lastOrNull()?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { price != null && it > price * 1.001 }
                 val img = EMB_IMAGE.findAll(w).lastOrNull()?.groupValues?.get(1)
                 val url = Fmt.resolve(shop.baseUrl, path)
-                hits.putIfAbsent(key(url), SearchHit(shop.id, url, title, img, price, old))
+                hits.getOrPut(key(url)) { SearchHit(shop.id, url, title, img, price, old) }
             }
             return hits.values.toList()
         }

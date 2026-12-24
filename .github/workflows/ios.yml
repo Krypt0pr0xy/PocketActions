@@ -1,0 +1,44 @@
+name: iPhone App
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Xcode-Projekt erzeugen
+        run: brew install xcodegen && cd iosApp && xcodegen
+      - name: App bauen (unsigniert)
+        run: |
+          xcodebuild -project iosApp/PocketActions.xcodeproj -scheme PocketActions -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/ios \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: IPA packen
+        run: |
+          mkdir -p out/Payload
+          cp -R build/ios/Build/Products/Release-iphoneos/PocketActions.app out/Payload/
+          cd out && zip -qr PocketActions.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PocketActions-ipa
+          path: out/PocketActions.ipa
+      # Unsignierte IPA auf Branch "ipa" (zum Signieren mit Sideloadly / AltStore / eigenem Apple-Konto)
+      - name: Auf Branch ipa veröffentlichen
+        if: github.ref == 'refs/heads/main'
+        run: |
+          cd out
+          git init -q -b ipa && git add PocketActions.ipa
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "IPA ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ipa

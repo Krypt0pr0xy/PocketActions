@@ -1,0 +1,49 @@
+# Xcode-Projekt erzeugen: brew install xcodegen && cd iosApp && xcodegen
+name: PocketActions
+options:
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    MARKETING_VERSION: "2.13.0"
+    CURRENT_PROJECT_VERSION: "21300"
+    # Eigenes Apple-Team hier eintragen (Xcode → Signing & Capabilities)
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+targets:
+  PocketActions:
+    type: application
+    platform: iOS
+    sources: [PocketActions]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.pocketactions.ch
+        PRODUCT_NAME: PocketActions
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        FRAMEWORK_SEARCH_PATHS: ["$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"]
+        OTHER_LDFLAGS: ["-framework", "Shared"]
+    preBuildScripts:
+      - name: Kotlin (shared) bauen
+        basedOnDependencyAnalysis: false
+        script: |
+          cd "$SRCROOT/.."
+          ./gradlew :shared:embedAndSignAppleFrameworkForXcode
+    info:
+      path: PocketActions/Info.plist
+      properties:
+        CFBundleDisplayName: PocketActions
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        CADisableMinimumFrameDurationOnPhone: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSCameraUsageDescription: Barcode oder QR-Code scannen, um einen Artikel zu suchen.
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [app.pocketactions.refresh]
+        CFBundleURLTypes:
+          - CFBundleURLName: app.pocketactions.ch
+            CFBundleURLSchemes: [pocketactions]
+        ITSAppUsesNonExemptEncryption: false
