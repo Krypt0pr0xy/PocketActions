@@ -54,12 +54,12 @@ private class ScannerController(val onResult: (String) -> Unit) : UIViewControll
         out.metadataObjectTypes = wanted.filter { out.availableMetadataObjectTypes.contains(it) }
         val preview = AVCaptureVideoPreviewLayer(session = session)
         preview.videoGravity = AVLayerVideoGravityResizeAspectFill
-        preview.frame = view.layer.bounds
+        preview.setFrame(view.layer.bounds)
         view.layer.addSublayer(preview)
         val b = UIButton.buttonWithType(UIButtonTypeSystem)
         b.setTitle("Abbrechen", forState = UIControlStateNormal)
         b.setTitleColor(UIColor.whiteColor, forState = UIControlStateNormal)
-        b.frame = CGRectMake(20.0, 50.0, 120.0, 44.0)
+        b.setFrame(CGRectMake(20.0, 50.0, 120.0, 44.0))
         b.addTarget(this, action = NSSelectorFromString("cancel"), forControlEvents = UIControlEventTouchUpInside)
         view.addSubview(b)
         dispatch_async(dispatch_get_global_queue(0, 0u)) { session.startRunning() }
